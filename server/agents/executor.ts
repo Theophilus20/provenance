@@ -1,6 +1,6 @@
 import { CG } from "../coingecko/endpoints.ts";
 import { depthProbe, quote } from "../solana/jupiter.ts";
-import { config, USDC_MINT } from "../config.ts";
+import { config, risk, USDC_MINT } from "../config.ts";
 import { derived, fromSource, type Evidence } from "../lineage.ts";
 import { num, thought, type AgentReport, type RiskFlag } from "./types.ts";
 import type { TradePlan } from "../ta/engine.ts";
@@ -44,7 +44,7 @@ export async function executor(opts: { mint: string; decimals: number; plan: Tra
     const g = derived("jup_gap_bps", "Jupiter vs CoinGecko price gap", gapBps, "bps", "(effective − reference)/reference × 10⁴ at smallest probe", first.sourceId);
     evidence.push(g);
     if (Math.abs(gapBps) >= 50_000) flags.push({ code: "DRAINED", severity: "block", message: `A $${first.sizeUsd} buy would get almost no tokens: the pool has next to no liquidity left`, evidence: [g.id] });
-    else if (Math.abs(gapBps) > config.risk.maxPriceGapBps) flags.push({ code: "PRICE_GAP", severity: "block", message: `Jupiter's real trade price is ${(Math.abs(gapBps) / 100).toFixed(2)}% away from CoinGecko's price, above your ${(config.risk.maxPriceGapBps / 100).toFixed(1)}% limit`, evidence: [g.id] });
+    else if (Math.abs(gapBps) > risk().maxPriceGapBps) flags.push({ code: "PRICE_GAP", severity: "block", message: `Jupiter's real trade price is ${(Math.abs(gapBps) / 100).toFixed(2)}% away from CoinGecko's price, above your ${(risk().maxPriceGapBps / 100).toFixed(1)}% limit`, evidence: [g.id] });
   } else if (!first) {
     flags.push({ code: "NO_ROUTE", severity: "block", message: "No Jupiter route, token is not executable right now", evidence: [] });
   }
@@ -71,9 +71,9 @@ export async function executor(opts: { mint: string; decimals: number; plan: Tra
     }
   }
 
-  const okSizes = depth.filter((d) => d.gapBps !== null && Math.abs(d.gapBps) <= config.risk.maxPriceImpactBps);
+  const okSizes = depth.filter((d) => d.gapBps !== null && Math.abs(d.gapBps) <= risk().maxPriceImpactBps);
   const maxExecutableUsd = okSizes.length ? Math.max(...okSizes.map((d) => d.sizeUsd)) : null;
-  if (maxExecutableUsd !== null && okSizes[0]?.sourceId) evidence.push(derived("max_exec_usd", `Largest tested size within ${(config.risk.maxPriceImpactBps / 100).toFixed(1)}% price impact`, maxExecutableUsd, "usd", "max probe size with |gap| ≤ policy impact", okSizes.at(-1)!.sourceId!));
+  if (maxExecutableUsd !== null && okSizes[0]?.sourceId) evidence.push(derived("max_exec_usd", `Largest tested size within ${(risk().maxPriceImpactBps / 100).toFixed(1)}% price impact`, maxExecutableUsd, "usd", "max probe size with |gap| ≤ policy impact", okSizes.at(-1)!.sourceId!));
 
   const sizing = computeSizing(maxExecutableUsd, opts.confidence, opts.plan);
   const size = sizing.recommendedUsd;
@@ -93,8 +93,8 @@ export async function executor(opts: { mint: string; decimals: number; plan: Tra
 
 /** Position size = min(policy cap, depth within impact policy) × confidence. Human approval above threshold. */
 export function computeSizing(maxExecutableUsd: number | null, confidence: number, plan: TradePlan | null): ExecutorDetails["sizing"] {
-  const basis: string[] = [`policy cap $${config.risk.maxPositionUsd}`];
-  let size = config.risk.maxPositionUsd;
+  const basis: string[] = [`policy cap $${risk().maxPositionUsd}`];
+  let size = risk().maxPositionUsd;
   if (maxExecutableUsd !== null && maxExecutableUsd < size) {
     size = maxExecutableUsd;
     basis.push(`depth-limited to $${maxExecutableUsd}`);
@@ -105,5 +105,5 @@ export function computeSizing(maxExecutableUsd: number | null, confidence: numbe
   }
   size = Math.floor(size * Math.max(0.1, confidence));
   basis.push(`× confidence ${(confidence * 100).toFixed(0)}%`);
-  return { recommendedUsd: size, basis, requiresApproval: size > config.risk.humanApprovalUsd, riskUsdAtStop: plan ? +(size * (plan.riskPct / 100)).toFixed(2) : null };
+  return { recommendedUsd: size, basis, requiresApproval: size > risk().humanApprovalUsd, riskUsdAtStop: plan ? +(size * (plan.riskPct / 100)).toFixed(2) : null };
 }

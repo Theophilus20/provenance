@@ -4,7 +4,8 @@ The engine exposes a JSON API under `/api`. The web app uses it, and so can scri
 
 - **Base address:** `http://localhost:8787` locally, or your engine's public address.
 - **Browser id:** send `x-pv-client: <16 to 64 letters and digits>` to keep missions private to that id. The web app creates one per browser.
-- **Operator key:** send `x-admin-token: <ADMIN_TOKEN>` to change shared settings.
+- **Personal risk limits:** send `x-pv-risk: <JSON>` with any of `maxPositionUsd`, `humanApprovalUsd`, `maxPriceGapBps`, `maxPriceImpactBps`, `minLiquidityUsd`, `maxTop10Pct`, `minAgeHours`. They apply to that request (and any research it starts), clamped to the safety bounds from `/api/settings`. The web app sends the limits saved in Settings.
+- **Operator key:** send `x-admin-token: <ADMIN_TOKEN>` for the server wide patrol API.
 - **Rate limits** (per visitor, per minute):
 
   | Group | Limit |
@@ -73,13 +74,15 @@ The engine exposes a JSON API under `/api`. The web app uses it, and so can scri
 | POST | `/api/evaluate` | Scores every verdict whose horizon has passed |
 | GET | `/api/audit/verify` | Verifies the hash chained audit log |
 
-## Settings (shared)
+## Settings and patrol
 
 | Method | Path | Notes |
 |---|---|---|
-| GET | `/api/settings` | Risk policy, patrol, data source state, and `canEdit` for the caller |
-| POST | `/api/settings` | Operator only. `{ risk?: { maxPositionUsd, humanApprovalUsd, maxPriceGapBps, minLiquidityUsd, maxTop10Pct, maxPriceImpactBps, minAgeHours }, watch?: { intervalSec } }`. Each value is range checked |
-| POST | `/api/watch` | Operator only. `{ on: boolean, rules?: { minLiquidityUsd, minVolume24hUsd, maxAgeHours } }` turns autonomous patrol on or off |
+| GET | `/api/settings` | Default risk limits, the safety bounds, the limits in effect for this request, and data source state |
+| GET | `/api/patrol` | This browser's own patrol: `{ on, rules, intervalSec, nextScan, lastRun, intervals }` |
+| POST | `/api/patrol` | `{ on?, rules?: { minLiquidityUsd, minVolume24hUsd, maxAgeHours }, intervalSec?: 300 \| 900 \| 1800 \| 3600 }`. Each round is filed as a mission for this browser and uses the risk limits sent with this request. Pauses after two hours without a visit |
+| POST | `/api/settings` | Operator only. `{ watch?: { intervalSec, rules } }` for the server wide patrol |
+| POST | `/api/watch` | Operator only. Turns the server wide patrol on or off |
 
 ## Trading
 

@@ -1,31 +1,40 @@
 import { useEffect, useState } from "react";
 import TimeFilter, { EmptyRange } from "./TimeFilter";
 import { useCleared } from "../lib/cleared";
-import { api, useStore } from "../lib/store";
+import { useStore } from "../lib/store";
 import { ago } from "../lib/format";
 import HQ from "./HQ";
 import { MissionCard, MissionComposer, useMissions } from "./missions";
+import { intervalLabel, usePatrol } from "../lib/patrol";
 
 export default function MissionsView() {
-  const health = useStore((s) => s.health);
   const notify = useStore((s) => s.notify);
   const { list, setList } = useMissions();
-  const [minLiq, setMinLiq] = useState(String(health?.watch?.rules?.minLiquidityUsd ?? 50000));
+  // this browser's own patrol: every visitor can run one, and its rounds land in their own missions
+  const patrol = usePatrol((s) => s.p);
+  const [minLiq, setMinLiq] = useState("50000");
   const [maxAge, setMaxAge] = useState("");
-  const on = health?.watch?.on;
-  const [switching, setSwitching] = useState(false);
-  // patrol is shared by every visitor, so only the server operator can switch it
-  const [canEdit, setCanEdit] = useState(true);
+  const [every, setEvery] = useState(900);
+  const [loaded, setLoaded] = useState(false);
   useEffect(() => {
-    api("/api/settings").then((s) => setCanEdit(Boolean(s.canEdit))).catch(() => {});
+    usePatrol.getState().load();
+    const iv = setInterval(() => usePatrol.getState().load(), 20_000);
+    return () => clearInterval(iv);
   }, []);
+  useEffect(() => {
+    if (!patrol || loaded) return;
+    setMinLiq(String(patrol.rules.minLiquidityUsd ?? ""));
+    setMaxAge(patrol.rules.maxAgeHours ? String(patrol.rules.maxAgeHours) : "");
+    setEvery(patrol.intervalSec);
+    setLoaded(true);
+  }, [patrol, loaded]);
+  const on = Boolean(patrol?.on);
+  const [switching, setSwitching] = useState(false);
   const toggle = async () => {
     setSwitching(true);
     try {
-      const r = await api("/api/watch", { method: "POST", body: JSON.stringify({ on: !on, rules: { minLiquidityUsd: Number(minLiq.replace(/[^\d.]/g, "")) || 0, maxAgeHours: maxAge ? Number(maxAge) : undefined } }) });
-      // update the switch now instead of waiting for the next health refresh
-      useStore.getState().setHealth({ ...(useStore.getState().health ?? {}), watch: { ...(health?.watch ?? {}), on: r.on, nextScan: r.nextScan, rules: r.rules } });
-      notify(r.on ? "Autonomous patrol on. The Scout patrols on schedule and the team researches what it finds." : "Autonomous patrol off");
+      const r = await usePatrol.getState().update({ on: !on, intervalSec: every, rules: { minLiquidityUsd: Number(minLiq.replace(/[^\d.]/g, "")) || 0, maxAgeHours: maxAge ? Number(maxAge) : undefined } });
+      notify(r.on ? `Your patrol is on. Every ${intervalLabel(r.intervalSec)} the team sweeps new pools and files a mission here.` : "Your patrol is off");
     } catch (e: any) {
       notify(e.message);
     } finally {
@@ -49,12 +58,13 @@ export default function MissionsView() {
       )}
       <div className="card section patrol">
         <div>
-          <div style={{ fontWeight: 700, display: "flex", alignItems: "center", gap: 8 }}><span className={`dot ${on ? "on pulse" : ""}`} /> Autonomous patrol {on ? "is running" : "is off"}</div>
-          <div className="muted" style={{ fontSize: 13, marginTop: 3 }}>{on ? `Next patrol ${health?.watch?.nextScan ? ago(health.watch.nextScan).replace(" ago", "") : "soon"}. The Scout sweeps pools, Sentinel and Chartist screen them, the best two get full research and the Auditor scores old calls.` : "Runs missions on its own schedule, with no clicks needed."}{!canEdit && " Patrol is shared by everyone on this server, so only the person running it can start or stop it."}</div>
+          <div style={{ fontWeight: 700, display: "flex", alignItems: "center", gap: 8 }}><span className={`dot ${on ? "on pulse" : ""}`} /> Your autonomous patrol {on ? "is running" : "is off"}</div>
+          <div className="muted" style={{ fontSize: 13, marginTop: 3 }}>{on ? `Next round ${patrol?.nextScan && patrol.nextScan > Date.now() ? "in " + ago(2 * Date.now() - patrol.nextScan).replace(" ago", "") : "soon"}. The Scout sweeps pools, Sentinel and Chartist screen them, the best one gets full research, and each round is filed below as a mission.` : "Runs missions on a schedule with no clicks needed. It is yours alone, uses your own risk limits, and pauses by itself if you are away for two hours."}</div>
         </div>
-        <label className="lab">Min liquidity<input className="field" value={minLiq} disabled={!canEdit} onChange={(e) => setMinLiq(e.target.value)} /></label>
-        <label className="lab">Max pool age (h)<input className="field" placeholder="Any" value={maxAge} disabled={!canEdit} onChange={(e) => setMaxAge(e.target.value)} /></label>
-        <button className={`btn ${on ? "danger" : "primary"}`} onClick={toggle} disabled={switching || !canEdit}>{switching ? (on ? "Stopping…" : "Starting…") : on ? "Stop patrol" : "Start patrol"}</button>
+        <label className="lab">Min liquidity<input className="field" value={minLiq} onChange={(e) => setMinLiq(e.target.value)} /></label>
+        <label className="lab">Max pool age (h)<input className="field" placeholder="Any" value={maxAge} onChange={(e) => setMaxAge(e.target.value)} /></label>
+        <label className="lab">Every<select className="field" value={every} onChange={(e) => { const v = Number(e.target.value); setEvery(v); if (on) void usePatrol.getState().update({ intervalSec: v }); }}>{(patrol?.intervals ?? [300, 900, 1800, 3600]).map((s) => <option key={s} value={s}>{intervalLabel(s)}</option>)}</select></label>
+        <button className={`btn ${on ? "danger" : "primary"}`} onClick={toggle} disabled={switching}>{switching ? (on ? "Stopping…" : "Starting…") : on ? "Stop patrol" : "Start patrol"}</button>
       </div>
       {list.length > 0 && (
         <div className="board-bar">

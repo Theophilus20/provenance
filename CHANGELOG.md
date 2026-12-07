@@ -40,7 +40,7 @@ First public release, built for the CoinGecko × Superteam **Long Tail: AI Agent
 ### Security and deployment
 
 - Missions are private to the browser that created them.
-- Shared risk policy and autonomous patrol locked to the operator (`ADMIN_TOKEN`).
+- Personal risk limits and a personal autonomous patrol for every visitor, with a server side safety floor and a cap on active patrols.
 - Per visitor rate limits, request size caps, input validation, security headers and secret scrubbing in every response.
 - Patched transitive dependencies through `overrides`; `npm audit` reports zero vulnerabilities.
 - Ready for Vercel (website) plus Railway (engine): `vercel.json`, `railway.json`, a Docker image, a Render blueprint, `VITE_API_BASE` for split hosting, and support for `PORT`, `DATA_DIR` and Railway's public domain.

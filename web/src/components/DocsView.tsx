@@ -112,7 +112,7 @@ const SECTIONS: Section[] = [
       <>
         <p><b>Missions</b> turn a plain request into a plan the agents carry out, such as researching a token, comparing two, or patrolling pools that match your rules.</p>
         <p><b>Launch Radar</b> sweeps newly launched pools, screens each one for scam patterns and grades it from A to F. A grade is a reason to look closer, not a reason to buy.</p>
-        <p><b>Autonomous patrol</b> runs on a schedule you set, researches the strongest candidates and scores old calls. Turn it on or off from the Missions page.</p>
+        <p><b>Autonomous patrol</b> is yours alone. It runs on a schedule you choose, researches the strongest new candidates with your own risk limits and files every round in your Missions. Turn it on or off from the Missions page. It pauses by itself if you are away for two hours.</p>
       </>
     ),
   },
@@ -145,7 +145,7 @@ const SECTIONS: Section[] = [
     body: (
       <>
         <p>Every verdict is scored against the real price path after 1 hour, 4 hours, 24 hours and 7 days. Results are stored in a tamper proof log and shown on the Track record page.</p>
-        <p>In Settings you can change risk limits (position size, minimum liquidity, maximum price gap, minimum token age), the patrol schedule, chart preferences, theme and language.</p>
+        <p>In Settings you can change your own risk limits (position size, minimum liquidity, maximum price gap, minimum token age), your patrol schedule, chart preferences, theme and language. Everything is saved in your browser and applies only to you. A safety floor stops limits being loosened too far.</p>
       </>
     ),
   },

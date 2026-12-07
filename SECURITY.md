@@ -27,10 +27,9 @@ You will get an acknowledgement within 72 hours and a status update at least onc
 In scope:
 
 - the API server in `server/` and the web app in `web/`
-- anything that could move a user's funds without their approval, bypass the safety gate or the risk policy, or mark an unsafe token as Actionable
+- anything that could move a user's funds without their approval, bypass the safety gate or the safety floor on risk limits, or mark an unsafe token as Actionable
 - leaks of API keys, the RPC URL or the operator key
-- ways to change the shared settings or patrol without the operator key
-- ways to read another visitor's missions
+- ways to read or change another visitor's missions, patrol or risk limits
 
 Out of scope:
 
@@ -45,8 +44,8 @@ Out of scope:
 - **Fail closed research.** A token is only Actionable when all six safety checks are proven. Unknown counts as not proven.
 - **Policy enforced in code.** Position caps, the price gap check against CoinGecko and the approval threshold run on the server before any transaction is built.
 - **Confirmed only onchain.** A purchase is marked as bought only after the Solana network confirms the signature.
-- **Operator only settings.** The shared risk policy and autonomous patrol need the `ADMIN_TOKEN`, compared in constant time. Without it they can only be changed from the server machine itself.
-- **Private missions.** Each browser gets an anonymous id; missions and their live steps are only sent to the browser that asked.
+- **Personal settings with a safety floor.** Each visitor's risk limits apply only to them and are clamped on the server, so the safety gate can never be switched off.
+- **Private missions and patrols.** Each browser gets an anonymous id; missions, patrol rounds and their live steps are only sent to that browser. Patrols are capped per server and pause after two hours without a visit.
 - **Abuse limits.** Every API route is rate limited per visitor, request bodies are capped at 256 KB, and inputs are validated.
 - **Tamper evident audit log.** Signals, missions, settings changes and built transactions are written to a hash chained log that can be verified at `/api/audit/verify`.
 - **Dependencies.** `npm audit` reports zero known vulnerabilities; transitive packages with advisories are pinned to patched versions through `overrides` in `package.json`.
@@ -54,6 +53,6 @@ Out of scope:
 ## For operators
 
 - Never commit `.env`. It is in `.gitignore`.
-- Set a long random `ADMIN_TOKEN` on any public deployment.
+- Set a long random `ADMIN_TOKEN` if you use the server wide patrol API.
 - Use a private RPC endpoint and keep its URL secret.
 - Keep `TRUST_PROXY=1` only when the server sits behind a proxy you trust.

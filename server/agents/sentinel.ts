@@ -1,7 +1,7 @@
 import { CG } from "../coingecko/endpoints.ts";
 import { getMintState, getLargestHolders, getLargestOwners, getAllHolders } from "../solana/rpc.ts";
 import { derived, fromSource, type Evidence } from "../lineage.ts";
-import { config } from "../config.ts";
+import { config, risk } from "../config.ts";
 import { analyzeHolders, type HolderAnalysis } from "./holders.ts";
 import { clamp, num, thought, type AgentReport, type RiskFlag } from "./types.ts";
 
@@ -61,7 +61,7 @@ export async function sentinel(mint: string, pool: string | null, supplyHint: nu
     const t10 = fromSource(info.source, info.data, P + "holders.distribution_percentage.top_10", "top10_pct", "Top 10 holders share", "pct");
     evidence.push(t10);
     d.holders.top10Pct = num(a.holders?.distribution_percentage?.top_10);
-    if (d.holders.top10Pct !== null && d.holders.top10Pct > config.risk.maxTop10Pct) flag("CONCENTRATION", "warn", `Top 10 holders own ${d.holders.top10Pct.toFixed(1)}% (> ${config.risk.maxTop10Pct}% policy)`, [t10]);
+    if (d.holders.top10Pct !== null && d.holders.top10Pct > risk().maxTop10Pct) flag("CONCENTRATION", "warn", `Top 10 holders own ${d.holders.top10Pct.toFixed(1)}% (> ${risk().maxTop10Pct}% policy)`, [t10]);
     if (a.developer_holding_percentage !== undefined && a.developer_holding_percentage !== null) {
       const dev = fromSource(info.source, info.data, P + "developer_holding_percentage", "dev_holding_pct", "Developer holding", "pct");
       evidence.push(dev);
@@ -183,7 +183,7 @@ export async function sentinel(mint: string, pool: string | null, supplyHint: nu
         else if (ha.largestWallet.pct >= 10) flag("WHALE_WALLET", "warn", `One wallet holds ${ha.largestWallet.pct.toFixed(1)}% of the supply`, [lw]);
       }
       if (ha.top10WalletPct >= 50) flag("CONCENTRATION", "block", `The 10 largest wallets hold ${ha.top10WalletPct.toFixed(1)}% of the supply`, [t10]);
-      else if (ha.top10WalletPct > Math.min(35, config.risk.maxTop10Pct)) flag("CONCENTRATION", "warn", `The 10 largest wallets hold ${ha.top10WalletPct.toFixed(1)}% of the supply`, [t10]);
+      else if (ha.top10WalletPct > Math.min(35, risk().maxTop10Pct)) flag("CONCENTRATION", "warn", `The 10 largest wallets hold ${ha.top10WalletPct.toFixed(1)}% of the supply`, [t10]);
       const cl = ha.lookalikeClusters.sort((x, y) => y.pct - x.pct)[0];
       if (cl && cl.pct >= 5) {
         const ce = derived("lookalike_wallets", "Wallets with matching balances", `${cl.count} wallets, ${cl.pct.toFixed(1)}% together`, "text", "top wallets whose balances match within 0.5%, a common sign of one buyer split across many wallets", sid);

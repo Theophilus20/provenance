@@ -19,8 +19,6 @@
 
 Provenance is a team of eight AI agents that research Solana tokens with CoinGecko market and onchain data, Solana RPC and Jupiter. You give them a mission in plain words, such as *Research BONK*, *Find new launches from the last 24h* or *Patrol new pools over $50k liquidity*. They split the work, pull live data, read the charts, check the token onchain, test whether it can really be sold, and file a verdict. Every figure in that verdict links back to the exact API response it came from.
 
-Built for the CoinGecko × Superteam **Long Tail: AI Agents** track. New project, built from 2 December 2026.
-
 > **Research only, not financial advice.** Provenance can be wrong. Never trade more than you can afford to lose.
 
 ## Contents
@@ -66,6 +64,8 @@ Provenance runs the checks a careful trader would do in about a minute: holders 
 | **The Situation Room** | A live view of the research. Agents walk to the data source they are querying and evidence cards fly into the verdict dossier. |
 | **Agents on the chart** | The same agents appear on the live chart, drawing support and resistance, flagging patterns and calling breaks as candles stream in. |
 | **Missions, not a chatbot** | A mission is a unit of work with a plan, steps by agent and a filed report. Missions are private to your browser. |
+| **Your own autonomous patrol** | Every visitor can switch on a personal patrol that sweeps new pools on their schedule, researches the best candidate with their limits and files each round in their Missions. |
+| **Personal risk limits** | Each visitor sets their own position cap, price gap, liquidity, holder share and minimum age. They apply only to that visitor, with a safety floor nobody can go below. |
 | **Launch Radar** | Fresh Solana launches found across CoinGecko feeds, researched and graded A to F, with scam patterns flagged before anyone buys. |
 | **It grades itself** | Every verdict is scored against the real price path at 1h, 4h, 24h and 7d. Outcomes update each signal family's learned weight, and calibration is shown. |
 | **Trade with your wallet** | Pay with SOL, USDC or USDT through Jupiter. The live quote is rechecked against CoinGecko first, and a purchase is marked bought only after onchain confirmation. Blinks and Squads multisig proposals too. |
@@ -139,7 +139,7 @@ A token is **Actionable only when all six checks are proven**. A check that cann
 | **Age** | The token has traded for the minimum age (default 6 hours) | Too new to judge |
 | **Liquidity** | The pool holds enough liquidity for the trade size | Thin or drained pool |
 
-CoinGecko's honeypot flag is used when present; otherwise the sell test answers it. The risk policy (position cap, price gap limit, approval threshold, minimum liquidity and age) is enforced in code on the server before any transaction is built.
+CoinGecko's honeypot flag is used when present; otherwise the sell test answers it. Each visitor's own risk limits (position cap, price gap limit, approval threshold, minimum liquidity and age) are enforced in code on the server before their research is judged or any transaction is built. A safety floor applies to everyone: minimum age at least 1 hour, liquidity at least $5,000, top 10 holder share at most 80%, price gap at most 5% and price impact at most 10%.
 
 ## How CoinGecko is used
 
@@ -211,10 +211,10 @@ All settings come from environment variables in `.env` (never commit it). The mo
 | `SOLANA_RPC_URL` | Your RPC. The public one works; a private one (Helius, Triton, QuickNode) makes holder scans faster |
 | `JUPITER_API_KEY` | Higher Jupiter rate limits |
 | `PUBLIC_BASE_URL` | Public address of the engine, used in Blink links (automatic on Railway) |
-| `ADMIN_TOKEN` | Operator key that unlocks the shared risk policy and autonomous patrol in Settings |
+| `ADMIN_TOKEN` | Optional operator key for the server wide patrol API (`/api/watch`). Visitors never need it |
 | `DATA_DIR` | Folder for the SQLite database (default `data`) |
 | `TRUST_PROXY` | `1` behind a hosting proxy so rate limits see each visitor; `0` when exposed directly |
-| `RISK_*` | Starting values for the risk policy |
+| `RISK_*` | Default risk limits for visitors who have not set their own |
 | `VITE_API_BASE` | Only when the website is hosted apart from the engine (for example on Vercel) |
 | `VITE_SOCIAL_X`, `VITE_SOCIAL_INSTAGRAM`, `VITE_SOCIAL_TELEGRAM` | Footer links, read at build time |
 
@@ -282,20 +282,22 @@ provenance/
 
 ## Privacy: what is shared and what is private
 
-| Shared with every visitor | Private to your browser | Operator only |
-|---|---|---|
-| Verdicts and the track record (public research) | Your missions and their live steps | The risk policy |
-| Launch Radar results | Language, theme and preferences | Autonomous patrol |
-| Team activity counters on Agent HQ | Time filters on every board | |
+| Shared with every visitor | Private to your browser |
+|---|---|
+| Verdicts and the track record (public research) | Your missions and their live steps |
+| Launch Radar results | Your autonomous patrol and its rounds |
+| Team activity counters on Agent HQ | Your risk limits |
+| | Language, theme, preferences and time filters |
 
-Each browser gets a random anonymous id. It is not tied to any person and is only used to keep missions private. Wallets are connected in the browser; the server never sees a private key. Details are in the in app Privacy page.
+Each browser gets a random anonymous id. It is not tied to any person and is only used to keep your missions and patrol private. Wallets are connected in the browser; the server never sees a private key. Details are in the in app Privacy page.
 
 ## Security
 
 - No private keys in the repository or on the server; every transaction is signed in the user's wallet.
 - API keys stay on the engine, never reach the browser, and are scrubbed from every response and stream.
 - Rate limits per visitor on every route, request bodies capped at 256 KB, inputs validated, security headers on every response.
-- Shared settings need the operator key, compared in constant time.
+- Personal risk limits are clamped to a safety floor on the server, so nobody can switch the safety gate off.
+- Personal patrols are capped per server and pause after two hours without a visit.
 - Hash chained audit log of signals, missions, settings changes and built transactions (`/api/audit/verify`).
 - `npm audit` reports zero vulnerabilities; transitive packages with advisories are pinned to patched versions through `overrides`.
 
@@ -316,7 +318,6 @@ Translations are cached per phrase and language, so switching is instant after t
 | Holder data is slow or missing | The public Solana RPC is rate limited. Set a private `SOLANA_RPC_URL`. |
 | Some data shows as not available | Your CoinGecko plan does not include that endpoint. The gap is labelled; add a Pro or Analyst key. |
 | Memos look plain | Add `OPENROUTER_API_KEY`. Without it memos are assembled from evidence. |
-| Settings say only the operator can change them | Enter `ADMIN_TOKEN` in Settings, or run the app on your own machine. |
 | "Too many requests" | You hit a rate limit. Wait a minute. |
 
 More for hosted setups in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md#troubleshooting).

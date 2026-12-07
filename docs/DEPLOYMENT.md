@@ -31,11 +31,10 @@ Deploy the engine first, because the website needs its address.
    | `OPENROUTER_MODEL` | optional, any OpenRouter model slug |
    | `SOLANA_RPC_URL` | a private RPC such as Helius (strongly recommended) |
    | `JUPITER_API_KEY` | optional |
-   | `ADMIN_TOKEN` | `${{secret(48)}}` (Railway fills in a random key) |
+   | `ADMIN_TOKEN` | optional, a long random key for the server wide patrol API |
    | `DATA_DIR` | `/data` |
 
 6. Railway redeploys. Open `https://<railway domain>/api/health`; it should return `"ok": true`.
-7. Copy the value of `ADMIN_TOKEN` from **Variables**. This is your operator key.
 
 The Railway address also serves the full app on its own, which is handy for checking that the engine works.
 
@@ -60,7 +59,7 @@ If you change `VITE_API_BASE` later, redeploy on Vercel so the build picks it up
 
 - Open your Vercel address. Agent HQ should show the agents and live market data.
 - Research a token and wait for the verdict.
-- Open **Settings**, enter the operator key, and confirm the risk policy unlocks.
+- Open **Settings**, change a risk limit and save it; open the site in a private window and confirm it still shows the defaults.
 - Open the site in a private window and confirm it does not see your missions.
 
 ## Other ways to host the engine
@@ -91,11 +90,11 @@ docker run -d --name provenance -p 8787:8787 --env-file .env -v provenance-data:
 | `SOLANA_RPC_URL` | Recommended | Engine | Private RPC for onchain holder scans and transaction status. |
 | `JUPITER_API_KEY` | No | Engine | Higher Jupiter rate limits. |
 | `PUBLIC_BASE_URL` | No on Railway | Engine | Public address of the engine for Blink links. Filled from Railway's domain automatically. |
-| `ADMIN_TOKEN` | Yes when hosted | Engine | Operator key for the shared risk policy and patrol. |
+| `ADMIN_TOKEN` | No | Engine | Operator key for the server wide patrol API. Visitors run their own patrols without it. |
 | `DATA_DIR` | Yes when hosted | Engine | Folder for the database. Point it at the volume. |
 | `TRUST_PROXY` | No | Engine | `1` (default) behind a hosting proxy, `0` when exposed directly. |
 | `PORT` / `SERVER_PORT` | No | Engine | Listening port. Railway sets `PORT`; leave `SERVER_PORT` unset. |
-| `RISK_*` | No | Engine | Starting values for the risk policy. |
+| `RISK_*` | No | Engine | Default risk limits for visitors who have not set their own. |
 | `WATCH_INTERVAL_SEC` | No | Engine | Patrol interval in seconds (60 to 3600). |
 | `I18N_FAST` | No | Engine | `0` turns off the fast translation path and uses only the language model. |
 | `VITE_API_BASE` | Yes on Vercel | Website build | Address of the engine. |
@@ -111,4 +110,3 @@ docker run -d --name provenance -p 8787:8787 --env-file .env -v provenance-data:
 | Everyone shares one rate limit | Keep `TRUST_PROXY=1`. |
 | Holder data is slow or missing | The public Solana RPC is rate limited. Set a private `SOLANA_RPC_URL`. |
 | Blink links point at localhost | Generate a Railway domain, or set `PUBLIC_BASE_URL`. |
-| Settings say only the operator can change them | Enter `ADMIN_TOKEN` in Settings. |

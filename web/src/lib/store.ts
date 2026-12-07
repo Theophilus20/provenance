@@ -247,6 +247,24 @@ export function connectEvents() {
   };
 }
 
+/** Your own risk limits, saved in this browser and sent with every request. Nobody else is affected. */
+export function loadRisk(): Record<string, number> | null {
+  try {
+    const v = JSON.parse(localStorage.getItem("pv-risk") ?? "null");
+    return v && typeof v === "object" ? v : null;
+  } catch {
+    return null;
+  }
+}
+export function saveRisk(r: Record<string, number> | null) {
+  if (r) localStorage.setItem("pv-risk", JSON.stringify(r));
+  else localStorage.removeItem("pv-risk");
+}
+function riskHeader(): Record<string, string> {
+  const r = loadRisk();
+  return r ? { "x-pv-risk": JSON.stringify(r) } : {};
+}
+
 /** The operator's key, kept for this tab only, unlocks the shared settings. */
 function operatorHeader(): Record<string, string> {
   try {
@@ -258,7 +276,7 @@ function operatorHeader(): Record<string, string> {
 }
 
 export async function api<T = any>(path: string, init?: RequestInit): Promise<T> {
-  const r = await fetch(path, { ...init, headers: { "content-type": "application/json", "x-pv-client": clientId, ...operatorHeader(), ...(init?.headers ?? {}) } });
+  const r = await fetch(path, { ...init, headers: { "content-type": "application/json", "x-pv-client": clientId, ...riskHeader(), ...operatorHeader(), ...(init?.headers ?? {}) } });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(friendlyError(j?.error ?? j?.message ?? `HTTP ${r.status}`));
   return j as T;

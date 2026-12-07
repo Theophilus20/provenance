@@ -4,7 +4,7 @@ import cors from "@fastify/cors";
 import fstatic from "@fastify/static";
 import { existsSync } from "node:fs";
 import path from "node:path";
-import { config, PLAN_RANK, USDC_MINT, WSOL_MINT, PAY_TOKENS } from "./config.ts";
+import { config, PLAN_RANK, USDC_MINT, WSOL_MINT, PAY_TOKENS, risk, riskCtx, personalRisk, RISK_BOUNDS } from "./config.ts";
 import { bus, type AgentEvent } from "./bus.ts";
 import { cgInfo } from "./coingecko/client.ts";
 import { CG, flattenPool, indexIncluded } from "./coingecko/endpoints.ts";
@@ -22,7 +22,7 @@ import { draftSquadsSwap } from "./solana/squads.ts";
 import { getSlotInfo, getTokenBalances, getSolBalance, isValidPubkey, connection } from "./solana/rpc.ts";
 import { openLiveChart } from "./live.ts";
 import { treasuryCheck } from "./treasury.ts";
-import { createMission, listMissions, missionOwner } from "./agents/missions.ts";
+import { createMission, listMissions, missionOwner, patrolState, setPatrol, touchPatrol, restorePatrols } from "./agents/missions.ts";
 import { runLaunchRadar, latestRadar } from "./agents/launchRadar.ts";
 import { TIMEFRAMES, type TF } from "./ta/engine.ts";
 import { chat } from "./reasoning/chat.ts";
@@ -38,6 +38,16 @@ await app.register(cors, { origin: true });
 const SECRETS = [process.env.COINGECKO_PRO_API_KEY, process.env.COINGECKO_DEMO_API_KEY, process.env.OPENROUTER_API_KEY, process.env.JUPITER_API_KEY, process.env.ADMIN_TOKEN, config.solana.rpcUrl, ...(config.solana.rpcUrl.match(/[?&](?:api[-_]?key|token)=([^&]+)/gi) ?? []).map((m) => m.split("=")[1])].filter((x): x is string => typeof x === "string" && x.length >= 12);
 const redact = (t: string) => SECRETS.reduce((acc, sec) => acc.split(sec).join("[hidden]"), t);
 
+// each request runs with the visitor's own risk limits (sent by their browser), or the defaults
+app.addHook("onRequest", (req, _reply, done) => {
+  const limits = personalRisk(req.headers["x-pv-risk"]);
+  // a browser that is still around keeps its personal patrol running, with its current limits
+  // (the web app sends x-pv-client and the saved limits together on every API call)
+  const id = String(req.headers["x-pv-client"] ?? "");
+  if (/^[a-z0-9]{16,64}$/i.test(id)) touchPatrol(id, limits);
+  riskCtx.run(limits, done);
+});
+
 app.addHook("onSend", async (_req, reply, payload) => {
   reply.header("x-content-type-options", "nosniff");
   reply.header("referrer-policy", "strict-origin-when-cross-origin");
@@ -50,6 +60,7 @@ const LIMITS: [RegExp, string, number][] = [
   [/^POST \/api\/(launches|scout)\/run/, "radar", 3],
   [/^POST \/api\/evaluate/, "evaluate", 4],
   [/^POST \/api\/missions/, "missions", 6],
+  [/^POST \/api\/patrol/, "patrol", 10],
   [/^POST \/api\/chat/, "chat", 8],
   [/^POST \/api\/analyze/, "analyze", 12],
   [/^POST \/api\/(swap|squads|actions)\//, "trade", 30],
@@ -227,6 +238,14 @@ app.post("/api/missions", async (req, reply) => {
 });
 app.get("/api/missions", async (req) => listMissions(clientId(req)));
 
+// ── personal autonomous patrol: every visitor can run their own ───────────
+app.get("/api/patrol", async (req) => patrolState(clientId(req)));
+app.post("/api/patrol", async (req, reply) => {
+  const b = (req.body ?? {}) as { on?: boolean; rules?: any; intervalSec?: number };
+  const r = setPatrol(clientId(req), { on: typeof b.on === "boolean" ? b.on : undefined, rules: b.rules, intervalSec: b.intervalSec }, risk());
+  return "error" in r ? reply.code(429).send(r) : r;
+});
+
 // ── launch radar: new tokens, researched in depth ─────────────────────────
 let radarRunning: Promise<any> | null = null;
 app.post("/api/launches/run", async (req) => {
@@ -249,30 +268,27 @@ app.post("/api/scout/run", async (req) => {
 });
 app.get("/api/scout/latest", async () => latestScoutRun ?? kvGet("latestScout", null) ?? { screened: [] });
 
-// ── settings (runtime-adjustable risk policy & automation) ───────────────
+// ── settings ──────────────────────────────────────────────────────────────
+// Risk limits are personal: each browser keeps its own and sends them with every request.
+// This returns the defaults and the safety bounds. Only autonomous patrol is shared, so only the operator runs it.
 app.get("/api/settings", async (req) => ({
   canEdit: isOperator(req),
   operatorToken: Boolean(process.env.ADMIN_TOKEN),
-  risk: config.risk,
+  defaults: config.risk,
+  bounds: RISK_BOUNDS,
+  risk: risk(),
   watch: { on: watchState.on, intervalSec: config.watchIntervalSec, rules: watchState.rules },
   llm: { enabled: llmState.enabled, provider: "openrouter" },
   coingecko: { plan: config.coingecko.plan, websocket: streamState.mode === "websocket", mcp: config.coingecko.mcp },
   solana: { rpc: new URL(config.solana.rpcUrl).host, jupiterKey: Boolean(config.solana.jupiterKey), publicBaseUrl: config.publicBaseUrl },
 }));
-const RISK_LABEL: Record<string, string> = { maxPositionUsd: "Max position", humanApprovalUsd: "Approval threshold", maxPriceGapBps: "Max price gap", minLiquidityUsd: "Min liquidity", maxTop10Pct: "Max top 10 share", maxPriceImpactBps: "Max price impact", minAgeHours: "Minimum token age" };
 function persistWatch() {
   kvSet("watch", { on: watchState.on, intervalSec: config.watchIntervalSec, rules: watchState.rules });
 }
 app.post("/api/settings", async (req, reply) => {
   if (!isOperator(req)) return reply.code(403).send({ error: OPERATOR_ONLY });
-  const body = (req.body ?? {}) as { risk?: Record<string, number>; watch?: { intervalSec?: number; rules?: any } };
-  const limits: Record<string, [number, number]> = { maxPositionUsd: [1, 100000], humanApprovalUsd: [0, 100000], maxPriceGapBps: [10, 2000], minLiquidityUsd: [0, 1e9], maxTop10Pct: [1, 100], maxPriceImpactBps: [10, 5000], minAgeHours: [0, 168] };
-  for (const [k, v] of Object.entries(body.risk ?? {})) {
-    if (!(k in limits)) continue;
-    const n = Number(v);
-    if (!Number.isFinite(n) || n < limits[k][0] || n > limits[k][1]) return reply.code(400).send({ error: `${RISK_LABEL[k] ?? k} must be between ${limits[k][0].toLocaleString()} and ${limits[k][1].toLocaleString()}` });
-    (config.risk as any)[k] = n;
-  }
+  // patrol settings only; risk limits live in each visitor's browser
+  const body = (req.body ?? {}) as { watch?: { intervalSec?: number; rules?: any } };
   if (body.watch?.intervalSec) {
     config.watchIntervalSec = Math.max(60, Math.min(3600, Number(body.watch.intervalSec)));
     // restart a running patrol so the new interval takes effect now
@@ -282,10 +298,9 @@ app.post("/api/settings", async (req, reply) => {
     }
   }
   if (body.watch?.rules) for (const k of ["minLiquidityUsd", "minVolume24hUsd", "maxAgeHours"]) if (body.watch.rules[k] !== undefined) (watchState.rules as any)[k] = body.watch.rules[k] === "" ? undefined : Number(body.watch.rules[k]);
-  audit("settings", null, { risk: config.risk, watchIntervalSec: config.watchIntervalSec, rules: watchState.rules });
-  kvSet("risk", config.risk);
+  audit("settings", null, { watchIntervalSec: config.watchIntervalSec, rules: watchState.rules });
   persistWatch();
-  return { ok: true, risk: config.risk, watch: { intervalSec: config.watchIntervalSec, rules: watchState.rules } };
+  return { ok: true, watch: { intervalSec: config.watchIntervalSec, rules: watchState.rules } };
 });
 
 // ── self evaluation ───────────────────────────────────────────────────────
@@ -375,10 +390,10 @@ app.post("/api/swap/build", async (req, reply) => {
   if (s?.payload?.target?.decimals !== undefined && built.quote?.outAmount) {
     const eff = Number(amountUsd) / (Number(built.quote.outAmount) / 10 ** s.payload.target.decimals);
     gapBps = ((eff - g.refPrice!) / g.refPrice!) * 10_000;
-    if (Math.abs(gapBps) > config.risk.maxPriceGapBps) return reply.code(422).send({ error: `price gap ${gapBps.toFixed(0)} bps exceeds ${config.risk.maxPriceGapBps} bps policy`, gapBps });
+    if (Math.abs(gapBps) > risk().maxPriceGapBps) return reply.code(422).send({ error: `price gap ${gapBps.toFixed(0)} bps exceeds ${risk().maxPriceGapBps} bps policy`, gapBps });
   }
   audit("swap_built", signalId ?? null, { mint, amountUsd, pay: payKey, account, via: built.via, gapBps });
-  return { transaction: built.tx, via: built.via, gapBps, refPrice: g.refPrice, outAmount: built.quote?.outAmount, pay: payKey, payAmount: +payUnits.toFixed(payKey === "SOL" ? 4 : 2), requiresApproval: Number(amountUsd) > config.risk.humanApprovalUsd };
+  return { transaction: built.tx, via: built.via, gapBps, refPrice: g.refPrice, outAmount: built.quote?.outAmount, pay: payKey, payAmount: +payUnits.toFixed(payKey === "SOL" ? 4 : 2), requiresApproval: Number(amountUsd) > risk().humanApprovalUsd };
 });
 
 app.post("/api/squads/propose", async (req, reply) => {
@@ -417,9 +432,8 @@ startStream();
 setTimeout(() => warmCatalog(), 5_000);
 setInterval(() => void evaluateDue().catch(() => {}), 60_000);
 // restore saved settings and resume autonomous patrol if it was on before a restart
+restorePatrols();
 {
-  const savedRisk = kvGet<Record<string, number> | null>("risk", null);
-  if (savedRisk) Object.assign(config.risk, savedRisk);
   const w = kvGet<{ on: boolean; intervalSec: number; rules: any } | null>("watch", null);
   if (w) {
     if (w.intervalSec) config.watchIntervalSec = w.intervalSec;

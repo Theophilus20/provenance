@@ -16,7 +16,7 @@ import { evaluateDue } from "./auditor.ts";
 import { agenticScan } from "./scoutRun.ts";
 import { writeMemo } from "../reasoning/memo.ts";
 import { saveSignal, listSignals } from "../store/signals.ts";
-import { config } from "../config.ts";
+import { config, risk, riskCtx } from "../config.ts";
 import type { AgentReport, RiskFlag } from "./types.ts";
 
 export interface Resolved { pool: FlatPool; poolSource: SourceRef; poolBody: unknown; decimals: number; alternatives: FlatPool[] }
@@ -67,7 +67,8 @@ export async function resolveTarget(input: string): Promise<Resolved | { error: 
 const running = new Map<string, Promise<any>>();
 
 export async function analyze(input: string, opts: { runId?: string; origin?: "user" | "watch" | "chat" } = {}) {
-  const key = input.trim().toLowerCase();
+  // the same token researched under different personal limits is a different run
+  const key = input.trim().toLowerCase() + "|" + JSON.stringify(risk());
   if (running.has(key)) return running.get(key);
   const p = doAnalyze(input, opts).finally(() => running.delete(key));
   running.set(key, p);
@@ -166,8 +167,8 @@ async function doAnalyze(input: string, opts: { runId?: string; origin?: "user" 
       { key: "holders", label: "Holder spread", proven: !!ha && ha.top10WalletPct < 50 && (ha.largestWallet?.pct ?? 0) < 20, detail: ha ? `top 10 wallets ${ha.top10WalletPct.toFixed(1)}%, largest wallet ${(ha.largestWallet?.pct ?? 0).toFixed(1)}%` : "holder balances could not be read" },
       { key: "sell", label: "Sell test", proven: xd?.sellTest?.status === "pass" || xd?.sellTest?.status === "warn", detail: xd?.sellTest?.status === "unknown" || !xd?.sellTest ? "no buy quote to test a sale with" : xd.sellTest.roundTripLossPct !== null ? `round trip loses ${xd.sellTest.roundTripLossPct}%` : "no route to sell" },
       { key: "sellers", label: "Real sellers in the market", proven: b24 !== null && s24 !== null && (b24 < 50 ? s24 > 0 : s24 / b24 >= 0.15), detail: b24 !== null && s24 !== null ? `${s24} sellers vs ${b24} buyers in 24h` : "trading activity unknown" },
-      { key: "age", label: `At least ${config.risk.minAgeHours}h of trading history`, proven: ageH !== null && ageH >= config.risk.minAgeHours, detail: ageH === null ? "launch time unknown" : ageH < 1 ? `only ${Math.max(1, Math.round(ageH * 60))} minutes old` : ageH < 48 ? `${ageH.toFixed(1)} hours old` : `${Math.round(ageH / 24).toLocaleString()} days old` },
-      { key: "liquidity", label: "Enough liquidity to exit", proven: (pool.reserveUsd ?? 0) >= config.risk.minLiquidityUsd, detail: `$${Math.round(pool.reserveUsd ?? 0).toLocaleString()} in the pool` },
+      { key: "age", label: `At least ${risk().minAgeHours}h of trading history`, proven: ageH !== null && ageH >= risk().minAgeHours, detail: ageH === null ? "launch time unknown" : ageH < 1 ? `only ${Math.max(1, Math.round(ageH * 60))} minutes old` : ageH < 48 ? `${ageH.toFixed(1)} hours old` : `${Math.round(ageH / 24).toLocaleString()} days old` },
+      { key: "liquidity", label: "Enough liquidity to exit", proven: (pool.reserveUsd ?? 0) >= risk().minLiquidityUsd, detail: `$${Math.round(pool.reserveUsd ?? 0).toLocaleString()} in the pool` },
     ];
     const unproven = safety.filter((s) => !s.proven);
     bus.emitEvent({ agent: "arbiter", runId, type: "thought", text: unproven.length ? `safety gate: ${safety.length - unproven.length} of ${safety.length} proven, not proven: ${unproven.map((u) => u.label.toLowerCase()).join(", ")}` : `safety gate: all ${safety.length} checks proven` });
@@ -237,7 +238,8 @@ async function doAnalyze(input: string, opts: { runId?: string; origin?: "user" 
     expectedMovePct,
     entryPrice,
     entrySourceId: exd?.refSourceId ?? poolSource.id,
-    policy: config.risk,
+    // the limits this research was checked against (the visitor's own, or the defaults)
+    policy: { ...risk() },
   };
   saveSignal({
     id: signalId,
@@ -302,8 +304,11 @@ export function startWatch(intervalSec = config.watchIntervalSec, deepPerCycle =
     watchState.busy = false;
     watchState.nextScan = Date.now() + intervalSec * 1000;
   };
-  void cycle();
-  watchTimer = setInterval(cycle, intervalSec * 1000);
+  // patrol always uses the default limits, never those of whoever switched it on
+  riskCtx.exit(() => {
+    void cycle();
+    watchTimer = setInterval(cycle, intervalSec * 1000);
+  });
 }
 
 export function stopWatch() {

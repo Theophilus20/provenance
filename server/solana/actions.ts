@@ -1,6 +1,6 @@
 import type { FastifyInstance, FastifyReply } from "fastify";
 import { PublicKey } from "@solana/web3.js";
-import { config, SOLANA_CAIP2, USDC_MINT } from "../config.ts";
+import { config, risk, SOLANA_CAIP2, USDC_MINT } from "../config.ts";
 import { getSignal } from "../store/signals.ts";
 import { CG } from "../coingecko/endpoints.ts";
 import { buildSwapTx } from "./jupiter.ts";
@@ -27,7 +27,7 @@ export interface GuardResult { ok: boolean; reason?: string; refPrice?: number |
  */
 export async function guardTrade(mint: string, amountUsd: number, signalId?: string): Promise<GuardResult> {
   if (!(amountUsd > 0)) return { ok: false, reason: "amount must be positive" };
-  if (amountUsd > config.risk.maxPositionUsd) return { ok: false, reason: `amount $${amountUsd} exceeds the hard position cap of $${config.risk.maxPositionUsd}` };
+  if (amountUsd > risk().maxPositionUsd) return { ok: false, reason: `amount $${amountUsd} exceeds the hard position cap of $${risk().maxPositionUsd}` };
   if (signalId) {
     const s = getSignal(signalId);
     if (!s) return { ok: false, reason: "unknown signal" };
@@ -53,7 +53,7 @@ export function registerActions(app: FastifyInstance) {
     const sym = s?.symbol ?? mint.slice(0, 4) + "…";
     const icon = s?.payload?.target?.image || `${config.publicBaseUrl}/icon.svg`;
     const rejected = s?.verdict === "REJECTED";
-    const cap = config.risk.maxPositionUsd;
+    const cap = risk().maxPositionUsd;
     const desc = s
       ? `${s.payload.memo?.headline ?? ""}\nVerdict ${s.verdict} · composite ${s.score >= 0 ? "+" : ""}${s.score.toFixed(2)} · confidence ${(s.confidence * 100).toFixed(0)}%. Every trade rechecks Jupiter vs CoinGecko price before signing. Data: CoinGecko.`
       : "Buy with USDC through Jupiter, gated by Provenance's live CoinGecko price check.";
@@ -101,9 +101,9 @@ export function registerActions(app: FastifyInstance) {
     if (decimals !== null && built.quote?.outAmount) {
       const eff = amountUsd / (Number(built.quote.outAmount) / 10 ** decimals);
       const gap = ((eff - g.refPrice!) / g.refPrice!) * 10_000;
-      if (Math.abs(gap) > config.risk.maxPriceGapBps) {
+      if (Math.abs(gap) > risk().maxPriceGapBps) {
         audit("action_refused", signal ?? null, { mint, amountUsd, reason: "price gap", gapBps: gap });
-        return send(reply, 422, { message: `Jupiter price is ${gap.toFixed(0)} bps from CoinGecko's live reference (limit ${config.risk.maxPriceGapBps}), refusing to build` });
+        return send(reply, 422, { message: `Jupiter price is ${gap.toFixed(0)} bps from CoinGecko's live reference (limit ${risk().maxPriceGapBps}), refusing to build` });
       }
     }
     audit("action_built", signal ?? null, { mint, amountUsd, account, via: built.via, quoteSource: built.sourceId });

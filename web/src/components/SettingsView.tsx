@@ -1,5 +1,8 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { api, useStore } from "../lib/store";
+import { api, go, loadRisk, saveRisk, useStore } from "../lib/store";
+import { intervalLabel, usePatrol } from "../lib/patrol";
+
+const RISK_NAMES: Record<string, string> = { maxPositionUsd: "Maximum position", humanApprovalUsd: "Human approval above", maxPriceGapBps: "Max price gap", maxPriceImpactBps: "Max price impact", minLiquidityUsd: "Minimum pool liquidity", maxTop10Pct: "Max top 10 holder share", minAgeHours: "Minimum token age" };
 import { LANGS, useI18n } from "../lib/i18n";
 import { startTour } from "./Tour";
 
@@ -46,61 +49,48 @@ export default function SettingsView() {
   const notify = useStore((s) => s.notify);
   const [srv, setSrv] = useState<any>(null);
   const [risk, setRisk] = useState<Record<string, string>>({});
-  const [interval, setIntervalSec] = useState("300");
   const [saving, setSaving] = useState(false);
-  const [opKey, setOpKey] = useState("");
+  const patrol = usePatrol((x) => x.p);
 
-  const load = () =>
-    api("/api/settings").then((s) => {
-      setSrv(s);
-      setRisk(Object.fromEntries(Object.entries(s.risk).map(([k, v]) => [k, String(v)])));
-      setIntervalSec(String(s.watch.intervalSec));
-      return s;
-    });
+  // risk limits are personal: saved in this browser and applied to your own research and trades
   useEffect(() => {
-    load().catch(() => {});
+    api("/api/settings")
+      .then((x) => {
+        setSrv(x);
+        const mine = loadRisk() ?? {};
+        setRisk(Object.fromEntries(Object.entries(x.defaults ?? x.risk).map(([k, v]) => [k, String(mine[k] ?? v)])));
+      })
+      .catch(() => {});
+    usePatrol.getState().load();
   }, []);
-  const locked = Boolean(srv && !srv.canEdit);
-  const unlock = async () => {
-    sessionStorage.setItem("pv-operator", opKey.trim());
-    const s = await load().catch(() => null);
-    if (!s?.canEdit) {
-      sessionStorage.removeItem("pv-operator");
-      notify("That operator key is not right");
-    } else notify("Settings unlocked for this tab");
-    setOpKey("");
-  };
-  const lockNote = locked && (
-    <div className="op-lock">
-      <div className="muted" style={{ fontSize: 13, lineHeight: 1.55 }}>These limits are shared by everyone using this server, so only the person running it can change them.</div>
-      {srv?.operatorToken && (
-        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-          <div className="search" style={{ width: 220, margin: 0, background: "var(--surface)", border: "1px solid var(--line-2)" }}>
-            <input type="password" autoComplete="off" placeholder="Operator key" value={opKey} onChange={(e) => setOpKey(e.target.value)} onKeyDown={(e) => e.key === "Enter" && opKey && unlock()} />
-          </div>
-          <button className="btn" onClick={unlock} disabled={!opKey}>Unlock</button>
-        </div>
-      )}
-    </div>
-  );
 
-  const save = async () => {
+  const save = () => {
     setSaving(true);
-    try {
-      const r = await api("/api/settings", { method: "POST", body: JSON.stringify({ risk: Object.fromEntries(Object.entries(risk).map(([k, v]) => [k, Number(v)])), watch: { intervalSec: Number(interval) } }) });
-      setSrv((s: any) => ({ ...s, risk: r.risk }));
-      notify("Risk policy saved, every new signal and trade uses it immediately");
-    } catch (e: any) {
-      notify(e.message);
-    } finally {
-      setSaving(false);
+    const out: Record<string, number> = {};
+    for (const [k, v] of Object.entries(risk)) {
+      const n = Number(v);
+      const [lo, hi] = srv?.bounds?.[k] ?? [-Infinity, Infinity];
+      if (!Number.isFinite(n) || n < lo || n > hi) {
+        notify(`${RISK_NAMES[k] ?? k} must be between ${Number(lo).toLocaleString()} and ${Number(hi).toLocaleString()}`);
+        setSaving(false);
+        return;
+      }
+      out[k] = n;
     }
+    saveRisk(out);
+    setSaving(false);
+    notify("Your risk limits are saved. They apply to your own research and trades from now on.");
+  };
+  const reset = () => {
+    saveRisk(null);
+    setRisk(Object.fromEntries(Object.entries(srv?.defaults ?? {}).map(([k, v]) => [k, String(v)])));
+    notify("Risk limits are back to the defaults");
   };
 
   const riskField = (k: string, label: string, hint: string, unit: string) => (
     <Field key={k} label={label} hint={hint}>
       <div className="search" style={{ width: 150, margin: 0, background: "var(--surface)", border: "1px solid var(--line-2)" }}>
-        <input value={risk[k] ?? ""} disabled={locked} onChange={(e) => setRisk({ ...risk, [k]: e.target.value.replace(/[^\d.]/g, "") })} style={{ textAlign: "right" }} />
+        <input value={risk[k] ?? ""} onChange={(e) => setRisk({ ...risk, [k]: e.target.value.replace(/[^\d.]/g, "") })} style={{ textAlign: "right" }} />
         <span className="muted" style={{ fontSize: 12.5 }}>{unit}</span>
       </div>
     </Field>
@@ -109,7 +99,7 @@ export default function SettingsView() {
   return (
     <>
       <h1 className="page-title">Settings</h1>
-      <p className="page-sub">Preferences are saved in this browser. Risk policy and automation apply to the Provenance server and are written to the audit log.</p>
+      <p className="page-sub">Everything here is yours alone and saved in this browser: preferences, risk limits and your patrol. Changing them never affects anyone else.</p>
 
       <Section title="Appearance" sub="Choose how Provenance looks. Your choice is remembered on this device.">
         <Field label="Theme">
@@ -153,10 +143,9 @@ export default function SettingsView() {
         <Field label="Indicators" hint="EMA 21 / 50 overlays"><Toggle on={prefs.overlays} onChange={(v) => setPrefs({ overlays: v })} /></Field>
       </Section>
 
-      <Section title="Risk policy" sub="Hard limits enforced in code before any transaction is built. Signals that break a blocking rule are rejected, never softened.">
+      <Section title="Your risk limits" sub="Your own hard limits, checked in code before any of your research is judged or any transaction is built. A safety floor stops anyone from loosening them too far.">
         {srv ? (
           <>
-            {lockNote}
             {riskField("maxPositionUsd", "Maximum position", "Largest trade Provenance will ever build", "USD")}
             {riskField("humanApprovalUsd", "Human approval above", "Larger trades require explicit confirmation", "USD")}
             {riskField("maxPriceGapBps", "Max Jupiter vs CoinGecko gap", "Refuse to act when sources disagree", "bps")}
@@ -164,21 +153,26 @@ export default function SettingsView() {
             {riskField("minLiquidityUsd", "Minimum pool liquidity", "Thinner pools are rejected", "USD")}
             {riskField("maxTop10Pct", "Max top 10 holder share", "Concentration warning threshold", "%")}
             {riskField("minAgeHours", "Minimum token age", "Younger tokens can never be Actionable, however clean they look", "hours")}
-            {!locked && <div><button className="btn primary" onClick={save} disabled={saving}>{saving ? "Saving…" : "Save risk policy"}</button></div>}
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+              <button className="btn primary" onClick={save} disabled={saving}>{saving ? "Saving…" : "Save my limits"}</button>
+              <button className="btn" onClick={reset}>Use defaults</button>
+            </div>
           </>
         ) : (
           <div className="skeleton" style={{ height: 200 }} />
         )}
       </Section>
 
-      <Section title="Automation" sub="Autonomous mode runs the Scout on a schedule, researches the strongest candidates and scores every past signal against what actually happened.">
-        {locked && <div className="muted" style={{ fontSize: 13 }}>Automation is shared by everyone using this server, so only the person running it can change it.</div>}
-        <Field label="Cycle interval" hint="Between 1 and 60 minutes">
+      <Section title="Your autonomous patrol" sub="Your own patrol sweeps new pools on a schedule, researches the strongest candidate and files each round in your Missions. It uses your risk limits and pauses if you are away for two hours.">
+        <Field label="Patrol" hint={patrol?.on ? "Running for you" : "Off"}>
+          <button className={`btn ${patrol?.on ? "danger" : "primary"}`} onClick={async () => { try { const r = await usePatrol.getState().update({ on: !patrol?.on }); notify(r.on ? "Your patrol is on" : "Your patrol is off"); } catch (e: any) { notify(e.message); } }}>{patrol?.on ? "Stop patrol" : "Start patrol"}</button>
+        </Field>
+        <Field label="Run every" hint="How often your patrol sweeps">
           <div className="seg">
-            {[["120", "2 min"], ["300", "5 min"], ["900", "15 min"], ["3600", "1 h"]].map(([v, l]) => <button key={v} className={interval === v ? "on" : ""} disabled={locked} onClick={() => setIntervalSec(v)}>{l}</button>)}
+            {(patrol?.intervals ?? [300, 900, 1800, 3600]).map((v) => <button key={v} className={patrol?.intervalSec === v ? "on" : ""} onClick={() => usePatrol.getState().update({ intervalSec: v }).catch((e) => notify(e.message))}>{intervalLabel(v)}</button>)}
           </div>
         </Field>
-        {!locked && <div><button className="btn" onClick={save}>Save automation</button></div>}
+        <div><button className="btn" onClick={() => go("missions")}>Open Missions</button></div>
       </Section>
 
       <Section title="Wallet & trading" sub="Defaults for the Trade tab. Your wallet always shows the full transaction before you sign.">

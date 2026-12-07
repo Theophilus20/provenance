@@ -15,11 +15,11 @@ const STEPS: Step[] = [
   { target: "hq-room", title: "The Situation Room", body: "Watch the agents work live. Each one walks to the data source it is querying, and evidence lands on the verdict desk in the middle.", page: "hq" },
   { target: "composer", title: "Give the agents a mission", body: "Ask in plain words, for example “Find new launches from the last 24h” or “Compare WIF and POPCAT”. The Arbiter plans it and the team carries it out.", page: "hq" },
   { target: "nav-launches", title: "Launch Radar", body: "Newly launched tokens, each screened for scam patterns and graded A to F. A grade means look closer, never buy blindly." },
-  { target: "nav-missions", title: "Missions and autonomous patrol", body: "Every mission and its report lives here. You can also switch on a patrol that researches new pools on a schedule." },
+  { target: "nav-missions", title: "Missions and autonomous patrol", body: "Your missions and their reports live here, private to you. You can also switch on your own patrol that researches new pools on a schedule." },
   { target: "nav-record", title: "Track record", body: "Every call is scored against what really happened after 1 hour, 4 hours, 24 hours and 7 days. Nothing is hidden." },
   { target: "wallet", title: "Connect your wallet", body: "Provenance never holds keys. You approve every transaction in your own wallet, on desktop or mobile." },
   { target: "lang", title: "Your language", body: "Switch the whole app to your language at any time, including agent messages and reports." },
-  { target: "settings", title: "Settings and risk limits", body: "Set position limits, minimum liquidity, the minimum token age and your patrol schedule. The agents follow your rules." },
+  { target: "settings", title: "Settings and risk limits", body: "Set your own position limits, minimum liquidity, minimum token age and patrol schedule. They apply only to you, and the agents follow them." },
   { target: "nav-docs", title: "Docs, at the bottom of every page", body: "The full guide lives in the footer: how verdicts are formed, the safety gate, the strategy desk and where every number comes from. Terms, privacy and the risk disclosure are there too." },
   { title: "One rule to remember", body: "Open any token and start with the Safety gate on its Risk tab. A token is only Actionable when every safety check is proven. You are ready to go.", page: "hq" },
 ];

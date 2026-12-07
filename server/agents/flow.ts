@@ -1,6 +1,6 @@
 import { CG, type FlatPool } from "../coingecko/endpoints.ts";
 import { derived, fromSource, type Evidence, type SourceRef } from "../lineage.ts";
-import { config } from "../config.ts";
+import { config, risk } from "../config.ts";
 import { clamp, num, thought, type AgentReport, type RiskFlag } from "./types.ts";
 
 export interface FlowDetails {
@@ -42,7 +42,7 @@ export async function flow(pool: FlatPool, poolSource: SourceRef, poolBody: unkn
       flags.push({ code: "FEW_SELLERS", severity: severe ? "block" : "warn", message: severe ? `Only ${s24} wallets sold against ${b24} buyers in 24h: almost nobody is selling, a classic sign of a trap or a coordinated pump` : `Only ${s24} wallets sold against ${b24} buyers in 24h, fewer sellers than a healthy market`, evidence: [ev.id] });
     }
   }
-  if (pool.reserveUsd !== null && pool.reserveUsd < config.risk.minLiquidityUsd) flags.push({ code: "THIN_LIQUIDITY", severity: "block", message: `Liquidity $${Math.round(pool.reserveUsd).toLocaleString()} is below the $${config.risk.minLiquidityUsd.toLocaleString()} policy minimum`, evidence: [reserve.id] });
+  if (pool.reserveUsd !== null && pool.reserveUsd < risk().minLiquidityUsd) flags.push({ code: "THIN_LIQUIDITY", severity: "block", message: `Liquidity $${Math.round(pool.reserveUsd).toLocaleString()} is below the $${risk().minLiquidityUsd.toLocaleString()} policy minimum`, evidence: [reserve.id] });
 
   const windows = (["m5", "m15", "m30", "h1", "h6", "h24"] as const).map((w) => ({
     w,

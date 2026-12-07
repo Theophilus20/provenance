@@ -3,6 +3,7 @@ import TimeFilter, { EmptyRange } from "./TimeFilter";
 import { useCleared } from "../lib/cleared";
 import { keepName } from "../lib/i18n";
 import { api, go, runAnalysis, useStore } from "../lib/store";
+import { usePatrol } from "../lib/patrol";
 import { ago, pct, price, signed, tone, usd } from "../lib/format";
 import HQ from "./HQ";
 import { MissionCard, MissionComposer, Stamp, useMissions } from "./missions";
@@ -64,6 +65,12 @@ export default function Home() {
       return true;
     });
   }, [signals]);
+  const patrol = usePatrol((s) => s.p);
+  useEffect(() => {
+    usePatrol.getState().load();
+    const iv = setInterval(() => usePatrol.getState().load(), 30_000);
+    return () => clearInterval(iv);
+  }, []);
   const [scout, setScout] = useState<any>(null);
   const [radar, setRadar] = useState<any>(null);
   const lastSignalSeq = useMemo(() => events.filter((e) => e.type === "signal" || e.data?.kind === "scout-done" || e.data?.kind === "radar-done").at(-1)?.seq ?? 0, [events]);
@@ -97,15 +104,15 @@ export default function Home() {
       <div className="hq-head">
         <div>
           <h1 className="page-title">Agent HQ</h1>
-          <p className="page-sub">Eight AI agents research the Solana long tail with CoinGecko, Solana and Jupiter data. Every movement you see is a real step: a data request, a handoff or a verdict. Hover an agent to see what it is doing. The team and its counts are shared by everyone; your missions are private to you.</p>
+          <p className="page-sub">Eight AI agents research the Solana long tail with CoinGecko, Solana and Jupiter data. Every movement you see is a real step: a data request, a handoff or a verdict. Hover an agent to see what it is doing. The team and its counts are shared by everyone; your missions, patrol and risk limits are yours alone.</p>
         </div>
-        <div className="hq-stats" title="The research team is shared, so these numbers count work for everyone using Provenance. Your missions stay private to this browser.">
+        <div className="hq-stats" title="The research team is shared, so these numbers count work for everyone using Provenance. Your missions, patrol and risk limits stay private to this browser.">
           <div><b className="num">{working}</b><span>working now</span></div>
           <div><b className="num">{calls}</b><span>data calls</span></div>
           <div><b className="num">{signals.length}</b><span>verdicts filed</span></div>
-          <button className={`patrol-stat ${health?.watch?.on ? "on" : ""}`} onClick={() => go("missions")} title="Open patrol controls">
-            <b><span className={`dot ${health?.watch?.on ? "on pulse" : ""}`} /> {health?.watch?.on ? "On" : "Off"}</b>
-            <span>autonomous patrol</span>
+          <button className={`patrol-stat ${patrol?.on ? "on" : ""}`} onClick={() => go("missions")} title="Open your patrol controls">
+            <b><span className={`dot ${patrol?.on ? "on pulse" : ""}`} /> {patrol?.on ? "On" : "Off"}</b>
+            <span>your patrol</span>
           </button>
         </div>
       </div>
