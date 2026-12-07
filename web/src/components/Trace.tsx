@@ -15,7 +15,7 @@ export function Trace({ limit = 200, runId }: { limit?: number; runId?: string |
     <div className="panel">
       <div className="panel-h">
         <h3>Live trace</h3>
-        <span className="sub">{events.filter((e) => e.type === "call").length} data calls this session</span>
+        <span className="sub">{events.filter((e) => e.type === "call" && e.agent !== "system").length} data calls by the agents</span>
         <div className="right">
           <div className="seg">
             {(["all", "calls", "reasoning"] as const).map((f) => (

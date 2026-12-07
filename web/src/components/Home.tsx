@@ -94,7 +94,8 @@ export default function Home() {
   const visibleVerdicts = latestPerToken.filter((s) => s.createdAt > cleared.verdicts);
   const visibleDiscoveries = (discoveries.at ?? 0) > cleared.discoveries ? discoveries.list : [];
   const working = Object.values(agents).filter((a) => a.state === "working").length;
-  const calls = events.filter((e) => e.type === "call").length;
+  // only requests the agents make while researching, not the page's own background refresh
+  const calls = events.filter((e) => e.type === "call" && e.agent !== "system").length;
   const pools = market?.trendingPools ?? [];
   const top = pools[0]?.baseSymbol;
   const suggestions = [top ? `Research ${top}` : "", "Patrol new pools under 24h with $50k liquidity"].filter(Boolean);

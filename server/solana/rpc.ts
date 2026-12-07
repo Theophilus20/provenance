@@ -179,7 +179,16 @@ export async function getRecentActivity(address: string, limit = 50) {
   });
 }
 
-export async function getSlotInfo() {
+// network status is shown to every open tab; one shared answer every 30 seconds is plenty
+let slotCache: { at: number; value: Promise<any> } | null = null;
+export function getSlotInfo(): ReturnType<typeof readSlotInfo> {
+  if (slotCache && Date.now() - slotCache.at < 30_000) return slotCache.value;
+  const value = readSlotInfo();
+  slotCache = { at: Date.now(), value };
+  value.then((r) => r.error && (slotCache = null)).catch(() => (slotCache = null));
+  return value;
+}
+async function readSlotInfo() {
   return rpcCall("getEpochInfo", {}, async () => {
     const [epoch, perf] = await Promise.all([connection.getEpochInfo(), connection.getRecentPerformanceSamples(5)]);
     const tps = perf.length ? perf.reduce((s, p) => s + p.numTransactions / p.samplePeriodSecs, 0) / perf.length : null;
