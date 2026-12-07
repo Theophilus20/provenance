@@ -1,0 +1,31 @@
+# Render blueprint: New > Blueprint, pick this repository, then fill in the secret values.
+services:
+  - type: web
+    name: provenance
+    runtime: docker
+    plan: starter            # a persistent disk needs a paid plan; free works but resets data on each deploy
+    healthCheckPath: /api/health
+    autoDeploy: true
+    disk:
+      name: provenance-data
+      mountPath: /data
+      sizeGB: 1
+    envVars:
+      - key: COINGECKO_PRO_API_KEY
+        sync: false
+      - key: OPENROUTER_API_KEY
+        sync: false
+      - key: OPENROUTER_MODEL
+        sync: false
+      - key: SOLANA_RPC_URL
+        sync: false
+      - key: JUPITER_API_KEY
+        sync: false
+      - key: PUBLIC_BASE_URL
+        sync: false          # your Render address, for example https://provenance.onrender.com
+      - key: ADMIN_TOKEN
+        generateValue: true  # Render creates a random operator key; copy it from the dashboard
+      - key: DATA_DIR
+        value: /data
+      - key: TRUST_PROXY
+        value: "1"
