@@ -11,9 +11,9 @@
 ![Data by CoinGecko](https://img.shields.io/badge/data-CoinGecko-8dc63f.svg)
 ![npm audit](https://img.shields.io/badge/npm%20audit-0%20vulnerabilities-3c873a.svg)
 
-[Quick start](#quick-start) · [Deploy](docs/DEPLOYMENT.md) · [API](docs/API.md) · [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md)
+**[Live app](https://provenance-neon-alpha.vercel.app)** · [Quick start](#quick-start) · [Deploy](docs/DEPLOYMENT.md) · [API](docs/API.md) · [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md)
 
-![Situation Room during a live mission](docs/screenshots/situation-room-live.png)
+![The agents at work in the Situation Room](docs/screenshots/agents-at-work.gif)
 
 </div>
 
@@ -73,6 +73,8 @@ Provenance runs the checks a careful trader would do in about a minute: holders 
 | **Docs and guided tour** | In app documentation with one page per section, a first run tour, legal pages, light and dark themes. |
 
 ## 3 minute demo
+
+![Situation Room during a live mission](docs/screenshots/situation-room-live.png)
 
 1. **Open the app.** A short guided tour starts on first visit (replay it from Docs or Settings). Pick a language with the globe button.
 2. **Agent HQ.** Click a suggested mission such as *Research BONK* and watch the Situation Room: agents walk to CoinGecko, the Live Market Feed, the Solana node, Jupiter and the Reasoning Core as they work.
@@ -155,7 +157,7 @@ CoinGecko is the primary intelligence layer. Provenance uses 40+ endpoints throu
 | Treasury | `/onchain/wallets/{address}/balances`, `/wallets/{address}/pnl` |
 | Real time | WebSocket `wss://stream.coingecko.com/v1`: `OnchainOHLCV` (G3), `OnchainTrade` (G2), `OnchainPoolStats` (G5), `OnchainSimpleTokenPrice` (G1). Without a paid key the same events come from REST polling. |
 
-Click any underlined number in the app to see the request, timestamp, latency, JSON path and raw response. Data is attributed to CoinGecko wherever it is shown.
+Click any underlined number in the app to see the request, timestamp, latency, JSON path and raw response. Following the [CoinGecko attribution guide](https://brand.coingecko.com/resources/attribution-guide), every place that shows CoinGecko data carries a linked credit next to it: the market strip, Market pulse, the token stats, the live chart, order flow, Launch Radar, Treasury and the track record.
 
 ## How Solana is used
 
@@ -178,7 +180,7 @@ Click any underlined number in the app to see the request, timestamp, latency, J
 ### Install and run
 
 ```bash
-git clone <your repository url>
+git clone https://github.com/Theophilus20/provenance.git
 cd provenance
 npm install
 cp .env.example .env      # Windows: copy .env.example .env

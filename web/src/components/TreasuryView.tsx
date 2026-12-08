@@ -1,4 +1,5 @@
 import { useState } from "react";
+import CgCredit from "./CgCredit";
 import { api, useStore } from "../lib/store";
 import { price, usd } from "../lib/format";
 
@@ -44,6 +45,7 @@ export default function TreasuryView() {
       </div>
       {r && (
         <>
+          <div className="cg-row" style={{ marginTop: 0 }}><CgCredit label="Wallet balances and prices by" /></div>
           <div className="grid g4">
             <div className="panel"><div className="stat"><span className="l">Total value</span><span className="v">{usd(r.totalUsd)}</span></div></div>
             <div className="panel"><div className="stat"><span className="l">Stablecoins</span><span className="v">{usd(r.stableUsd)}</span><span className="muted" style={{ fontSize: 11 }}>{r.stablePct?.toFixed(1) ?? "n/a"}% of treasury</span></div></div>

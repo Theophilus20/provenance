@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import CgCredit from "./CgCredit";
 import TimeFilter, { EmptyRange } from "./TimeFilter";
 import { useCleared } from "../lib/cleared";
 import { keepName } from "../lib/i18n";
@@ -115,6 +116,9 @@ export default function LaunchRadar() {
         <button className="btn primary" onClick={start} disabled={busy}>{busy ? "Agents researching…" : "Run Launch Radar"}</button>
       </div>
       {(busy || runId) && <div className="section"><HQ height={360} compact /></div>}
+      {run?.summary && (
+        <div className="cg-row" style={{ marginTop: 12 }}><CgCredit label="On-chain data powered by" api /></div>
+      )}
       {run?.summary && (
         <div className="section lr-summary">
           <b style={{ fontSize: 15 }}>{String(run.summary).replace(/\.*$/, ".")}</b>

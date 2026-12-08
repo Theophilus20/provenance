@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import CgCredit from "./CgCredit";
 import { useI18n } from "../lib/i18n";
 import { go, runAnalysis, useStore, type Page } from "../lib/store";
 import { disconnect } from "../lib/wallet";
@@ -44,6 +45,7 @@ function StatsStrip() {
         <span className="sep hide-sm" />
         <span className="hide-sm">Solana slot <b>{health?.solana?.slot ? health.solana.slot.toLocaleString() : "n/a"}</b>{health?.solana?.tps ? ` · ${Math.round(health.solana.tps).toLocaleString()} TPS` : ""}</span>
         <div className="right">
+          <CgCredit className="hide-sm" />
           <span className="hide-sm" title="Prices and trades update live">
             <span className={`dot ${ws?.connected || ws?.mode ? "on pulse" : ""}`} style={{ marginRight: 6 }} />
             Live

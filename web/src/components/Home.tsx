@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import CgCredit from "./CgCredit";
 import TimeFilter, { EmptyRange } from "./TimeFilter";
 import { useCleared } from "../lib/cleared";
 import { keepName } from "../lib/i18n";
@@ -176,6 +177,7 @@ export default function Home() {
         <div className="section-h"><h2>Market pulse</h2><span className="sub">trending Solana pools by 1h move · tap any token to dispatch a research mission</span></div>
         <SignalRiver pools={pools} />
         <HeatField pools={pools} />
+        <div className="cg-row"><CgCredit label="On-chain data powered by" api /></div>
       </div>
     </>
   );

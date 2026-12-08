@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import CgCredit from "./CgCredit";
 import { api, go, runAnalysis, useStore } from "../lib/store";
 import { AGENT_META, PROVIDER_META, describeCallTitle, friendlyGap, ago, pct, price, short, signed, tone, usd, type AgentId, plainReason } from "../lib/format";
 import { Ev, Cited, useEvidence } from "./Ev";
@@ -115,7 +116,7 @@ function Identity({ s, live }: { s: any; live: any }) {
         <div className="row"><span className="k">Freeze authority</span><span className="v"><Ev k="rpc_freeze_authority" /></span></div>
         <div className="row"><span className="k">Jupiter vs CoinGecko</span><span className="v"><Ev k="jup_gap_bps" /></span></div>
       </div>
-      <div className="faint" style={{ fontSize: 12, marginTop: 8 }}>Underlined values open their exact source. Data from CoinGecko, Solana and Jupiter.</div>
+      <div className="faint" style={{ fontSize: 12, marginTop: 8 }}>Underlined values open their exact source. <CgCredit label="Market and on-chain data powered by" api />, plus Solana and Jupiter.</div>
     </div>
   );
 }
@@ -616,6 +617,7 @@ function Flow({ s, trades }: { s: any; trades: any[] }) {
           </table>
           {!trades.length && <div className="empty" style={{ padding: 28 }}>Waiting for trades…</div>}
         </div>
+        <div className="cg-row"><CgCredit label="On-chain trades powered by" api /></div>
       </div>
     </div>
   );

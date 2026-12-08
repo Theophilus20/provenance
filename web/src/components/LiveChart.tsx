@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import CgCredit from "./CgCredit";
 import { createChart, AreaSeries, CandlestickSeries, HistogramSeries, LineSeries, createSeriesMarkers, ColorType, CrosshairMode, LineStyle, type IChartApi, type ISeriesApi, type IPriceLine, type UTCTimestamp, type SeriesMarker, type Time, type Logical } from "lightweight-charts";
 import { useStore } from "../lib/store";
 import { PixelCrew } from "../lib/pixelCrew";
@@ -196,6 +197,7 @@ export default function LiveChart({ pool, mint, onReading, onTrade, onStats, onS
         <div ref={el} style={{ position: "absolute", inset: 0 }} />
         <canvas ref={crewCanvas} style={{ position: "absolute", inset: 0, width: "100%", height: "100%", pointerEvents: "none", zIndex: 3 }} />
       </div>
+      <div className="cg-row"><CgCredit label="Price data by" /></div>
       {prefs.crew && Object.keys(crewStatus).length > 0 && (
         <div style={{ display: "flex", gap: 16, flexWrap: "wrap", marginTop: 10, fontSize: 12 }} className="muted">
           {[["Chartist", "#7c5cff", crewStatus.chartist], ["Sentinel", "#e5484d", crewStatus.sentinel], ["Flow", "#0fa968", crewStatus.flow], ["Arbiter", "#d97706", crewStatus.arbiter]].map(([n, c, v]) => (

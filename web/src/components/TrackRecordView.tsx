@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import CgCredit from "./CgCredit";
 import TimeFilter, { EmptyRange } from "./TimeFilter";
 import { useCleared } from "../lib/cleared";
 import { keepName } from "../lib/i18n";
@@ -59,7 +60,7 @@ export default function TrackRecordView() {
     <div className="grid" style={{ gap: 16 }}>
       <div>
         <h1 className="page-title">Track record</h1>
-        <p className="page-sub">Every signal is re-scored against the pool's real price path at 1 hour, 4 hours, 24 hours and 7 days. Outcomes update how much the arbiter trusts each agent. Nothing here is simulated except the clearly labelled backtest.</p>
+        <p className="page-sub">Every signal is re-scored against the pool's real price path at 1 hour, 4 hours, 24 hours and 7 days. Outcomes update how much the arbiter trusts each agent. Nothing here is simulated except the clearly labelled backtest. <CgCredit label="Price paths by" /></p>
       </div>
       <div className="grid g4">
         {["1h", "4h", "24h", "168h"].map((h) => {
