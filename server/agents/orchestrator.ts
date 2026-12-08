@@ -17,6 +17,7 @@ import { agenticScan } from "./scoutRun.ts";
 import { writeMemo } from "../reasoning/memo.ts";
 import { saveSignal, listSignals } from "../store/signals.ts";
 import { config, risk, riskCtx } from "../config.ts";
+import { claimRun, currentOwner } from "../owner.ts";
 import type { AgentReport, RiskFlag } from "./types.ts";
 
 export interface Resolved { pool: FlatPool; poolSource: SourceRef; poolBody: unknown; decimals: number; alternatives: FlatPool[] }
@@ -68,7 +69,8 @@ const running = new Map<string, Promise<any>>();
 
 export async function analyze(input: string, opts: { runId?: string; origin?: "user" | "watch" | "chat" } = {}) {
   // the same token researched under different personal limits is a different run
-  const key = input.trim().toLowerCase() + "|" + JSON.stringify(risk());
+  // each browser gets its own run: the same token under different owners or limits is a different run
+  const key = input.trim().toLowerCase() + "|" + (currentOwner() ?? "") + "|" + JSON.stringify(risk());
   if (running.has(key)) return running.get(key);
   const p = doAnalyze(input, opts).finally(() => running.delete(key));
   running.set(key, p);
@@ -77,6 +79,7 @@ export async function analyze(input: string, opts: { runId?: string; origin?: "u
 
 async function doAnalyze(input: string, opts: { runId?: string; origin?: "user" | "watch" | "chat" }) {
   const runId = opts.runId ?? "run_" + Date.now().toString(36) + randomBytes(2).toString("hex");
+  claimRun(runId);
   const t0 = Date.now();
   bus.emitEvent({ agent: "system", runId, type: "status", text: `analysis started for "${input}"`, data: { state: "start", input, origin: opts.origin ?? "user" } });
 
@@ -242,6 +245,7 @@ async function doAnalyze(input: string, opts: { runId?: string; origin?: "user" 
     policy: { ...risk() },
   };
   saveSignal({
+    owner: currentOwner(),
     id: signalId,
     createdAt: payload.createdAt,
     mint,

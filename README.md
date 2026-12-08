@@ -36,7 +36,7 @@ Provenance is a team of eight AI agents that research Solana tokens with CoinGec
 - [Deployment](#deployment)
 - [Scripts](#scripts)
 - [Project structure](#project-structure)
-- [Privacy: what is shared and what is private](#privacy-what-is-shared-and-what-is-private)
+- [Privacy: everything is private to your browser](#privacy-everything-is-private-to-your-browser)
 - [Security](#security)
 - [Languages and accessibility](#languages-and-accessibility)
 - [Troubleshooting](#troubleshooting)
@@ -63,7 +63,7 @@ Provenance runs the checks a careful trader would do in about a minute: holders 
 | **Strategy desk** | Twelve named strategies replayed over each token's own history with a triple barrier test. Only strategies with a real track record on that chart move the score. Signals use completed candles only. |
 | **The Situation Room** | A live view of the research. Agents walk to the data source they are querying and evidence cards fly into the verdict dossier. |
 | **Agents on the chart** | The same agents appear on the live chart, drawing support and resistance, flagging patterns and calling breaks as candles stream in. |
-| **Missions, not a chatbot** | A mission is a unit of work with a plan, steps by agent and a filed report. Missions are private to your browser. |
+| **Missions, not a chatbot** | A mission is a unit of work with a plan, steps by agent and a filed report. Everything you research is private to your browser. |
 | **Your own autonomous patrol** | Every visitor can switch on a personal patrol that sweeps new pools on their schedule, researches the best candidate with their limits and files each round in their Missions. |
 | **Personal risk limits** | Each visitor sets their own position cap, price gap, liquidity, holder share and minimum age. They apply only to that visitor, with a safety floor nobody can go below. |
 | **Launch Radar** | Fresh Solana launches found across CoinGecko feeds, researched and graded A to F, with scam patterns flagged before anyone buys. |
@@ -280,16 +280,21 @@ provenance/
 └── start.cmd               Windows double click starter
 ```
 
-## Privacy: what is shared and what is private
+## Privacy: everything is private to your browser
 
-| Shared with every visitor | Private to your browser |
-|---|---|
-| Verdicts and the track record (public research) | Your missions and their live steps |
-| Launch Radar results | Your autonomous patrol and its rounds |
-| Team activity counters on Agent HQ | Your risk limits |
-| | Language, theme, preferences and time filters |
+Every visitor has their own Provenance. Nothing one person researches appears for anyone else.
 
-Each browser gets a random anonymous id. It is not tied to any person and is only used to keep your missions and patrol private. Wallets are connected in the browser; the server never sees a private key. Details are in the in app Privacy page.
+| Private to your browser |
+|---|
+| Your research, verdicts and their live agent activity |
+| Your track record and the counters on Agent HQ |
+| Your Launch Radar and Scout results |
+| Your missions, autonomous patrol and its rounds |
+| Your risk limits, language, theme, preferences and time filters |
+
+Shared by everyone: only live market data from CoinGecko and the agents' learned weights, which hold no one's data. A verdict can be opened by others only if you share its link or Blink.
+
+Each browser gets a random anonymous id. It is not tied to any person and is only used to keep your work private. Wallets are connected in the browser; the server never sees a private key. Details are in the in app Privacy page.
 
 ## Security
 

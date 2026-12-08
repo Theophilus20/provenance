@@ -80,6 +80,12 @@ CREATE TABLE IF NOT EXISTS kv (
 );
 `);
 
+// research is private to the browser that asked for it (older rows without an owner are shown to nobody)
+try {
+  db.exec("ALTER TABLE signals ADD COLUMN owner TEXT");
+} catch {}
+db.exec("CREATE INDEX IF NOT EXISTS idx_signals_owner ON signals(owner, created_at)");
+
 /** Small persisted settings (autonomous patrol state, intervals) that must survive restarts. */
 export function kvGet<T>(k: string, fallback: T): T {
   const row = db.prepare("SELECT v FROM kv WHERE k = ?").get(k) as { v: string } | undefined;

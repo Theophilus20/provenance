@@ -105,9 +105,9 @@ export default function Home() {
       <div className="hq-head">
         <div>
           <h1 className="page-title">Agent HQ</h1>
-          <p className="page-sub">Eight AI agents research the Solana long tail with CoinGecko, Solana and Jupiter data. Every movement you see is a real step: a data request, a handoff or a verdict. Hover an agent to see what it is doing. The team and its counts are shared by everyone; your missions, patrol and risk limits are yours alone.</p>
+          <p className="page-sub">Eight AI agents research the Solana long tail with CoinGecko, Solana and Jupiter data. Every movement you see is a real step: a data request, a handoff or a verdict. Hover an agent to see what it is doing. Everything here is yours alone: your research, verdicts, missions, patrol and limits are never shown to anyone else.</p>
         </div>
-        <div className="hq-stats" title="The research team is shared, so these numbers count work for everyone using Provenance. Your missions, patrol and risk limits stay private to this browser.">
+        <div className="hq-stats" title="These numbers count only the research you started in this browser.">
           <div><b className="num">{working}</b><span>working now</span></div>
           <div><b className="num">{calls}</b><span>data calls</span></div>
           <div><b className="num">{signals.length}</b><span>verdicts filed</span></div>

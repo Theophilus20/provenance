@@ -29,7 +29,7 @@ In scope:
 - the API server in `server/` and the web app in `web/`
 - anything that could move a user's funds without their approval, bypass the safety gate or the safety floor on risk limits, or mark an unsafe token as Actionable
 - leaks of API keys, the RPC URL or the operator key
-- ways to read or change another visitor's missions, patrol or risk limits
+- ways to read or change another visitor's research, verdicts, missions, patrol or risk limits
 
 Out of scope:
 
@@ -45,7 +45,7 @@ Out of scope:
 - **Policy enforced in code.** Position caps, the price gap check against CoinGecko and the approval threshold run on the server before any transaction is built.
 - **Confirmed only onchain.** A purchase is marked as bought only after the Solana network confirms the signature.
 - **Personal settings with a safety floor.** Each visitor's risk limits apply only to them and are clamped on the server, so the safety gate can never be switched off.
-- **Private missions and patrols.** Each browser gets an anonymous id; missions, patrol rounds and their live steps are only sent to that browser. Patrols are capped per server and pause after two hours without a visit.
+- **Private by default.** Each browser gets an anonymous id; research, verdicts, the track record, Launch Radar and Scout results, missions, patrol rounds and all their live activity are only listed for and sent to that browser. Patrols are capped per server and pause after two hours without a visit.
 - **Abuse limits.** Every API route is rate limited per visitor, request bodies are capped at 256 KB, and inputs are validated.
 - **Tamper evident audit log.** Signals, missions, settings changes and built transactions are written to a hash chained log that can be verified at `/api/audit/verify`.
 - **Dependencies.** `npm audit` reports zero known vulnerabilities; transitive packages with advisories are pinned to patched versions through `overrides` in `package.json`.

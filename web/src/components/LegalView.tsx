@@ -41,11 +41,11 @@ const PAGES: { id: string; title: string; updated: string; body: ReactNode }[] =
           <li><b>Your public wallet address</b>, while connected, to build transactions you ask for and to check a treasury you enter.</li>
           <li><b>Research requests</b> (the tokens and missions you ask about) and the verdicts, kept so the track record can score them later.</li>
           <li><b>Your connection's address</b>, held in memory for about a minute to apply fair use limits, never stored.</li>
-          <li><b>A random browser id</b>, created in your browser and not linked to you, so your missions are shown only to you.</li>
+          <li><b>A random browser id</b>, created in your browser and not linked to you, so your research and missions are shown only to you.</li>
           <li><b>Preferences</b> such as theme, language and time filters, saved in your own browser.</li>
         </ul>
         <h3>What other visitors can see</h3>
-        <p>Verdicts, the track record and Launch Radar are shared research that every visitor can see. Your missions are private to your browser. Nobody else sees your wallet, your preferences or your filters.</p>
+        <p>Nothing. Your research, verdicts, track record, Launch Radar results, missions, patrol, limits, wallet and preferences are shown only in your own browser. If you share a verdict link or a Blink, the people you send it to can open that one verdict.</p>
         <h3>Third parties</h3>
         <p>To do its work Provenance sends requests to CoinGecko (market and onchain data), the Solana network, Jupiter (trade quotes and swaps), a translation service for interface text, and an AI model provider for research memos. These requests contain token addresses and market data, not personal details.</p>
         <h3>Your choices</h3>

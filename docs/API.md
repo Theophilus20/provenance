@@ -36,7 +36,7 @@ The engine exposes a JSON API under `/api`. The web app uses it, and so can scri
 |---|---|---|---|
 | POST | `/api/analyze` | `{ "query": "BONK" }` (symbol, name, mint or pool, up to 200 characters) | `{ ok, runId }`. The research runs in the background; follow it on `/api/events` |
 | GET | `/api/resolve` | `?q=BONK` | The pool the query resolves to, decimals and alternatives |
-| GET | `/api/signals` | | The latest 60 verdicts |
+| GET | `/api/signals` | | This browser's latest 60 verdicts (by `x-pv-client`) |
 | GET | `/api/signals/:id` | | One verdict with its full payload: target, fusion (verdict, score, confidence, reasons), memo, deep dive, flags, gaps, evidence, sources, agent reports, trade plan and policy |
 | GET | `/api/evidence/:id` | | One evidence object: value, unit, source, JSON path and method |
 | GET | `/api/sources/:id` | `?path=` optional | The recorded source request: endpoint, time, latency and the raw response (or the value at `path`) |
@@ -46,7 +46,7 @@ The engine exposes a JSON API under `/api`. The web app uses it, and so can scri
 
 | Path | Query | Events |
 |---|---|---|
-| `/api/events` | `since`, `boot`, `client` | `hello` with the server boot id, then `agent` events (status, call, thought, handoff, verdict, signal) and `tick`. Missions from other browsers are not sent |
+| `/api/events` | `since`, `boot`, `client` | `hello` with the server boot id, then `agent` events (status, call, thought, handoff, verdict, signal) and `tick`. Activity from other browsers' runs is never sent |
 | `/api/live/:pool` | `mint`, `tf` (`1m`, `5m`, `15m`, `1h`, `4h`, `1d`) | Candles, trades and pool stats for the live chart |
 
 ## Missions
@@ -61,16 +61,16 @@ The engine exposes a JSON API under `/api`. The web app uses it, and so can scri
 | Method | Path | Body or query | Returns |
 |---|---|---|---|
 | POST | `/api/launches/run` | `{ runId?, maxAgeHours? (1 to 168), minLiquidityUsd? }` | Launch Radar results: launches with grade, score, checks and red flags |
-| GET | `/api/launches` | | The latest Launch Radar results |
+| GET | `/api/launches` | | This browser's latest Launch Radar results |
 | POST | `/api/scout/run` | `{ runId?, rules?: { minLiquidityUsd, minVolume24hUsd, maxAgeHours }, deepDive? }` | Scout screening results |
-| GET | `/api/scout/latest` | | The latest Scout results |
+| GET | `/api/scout/latest` | | This browser's latest Scout results |
 | GET | `/api/scan` | `?minLiq=&minVol=&maxAge=` | One quick patrol sweep |
 
 ## Track record
 
 | Method | Path | Returns |
 |---|---|---|
-| GET | `/api/performance` | Hit rates, calibration and learned weights |
+| GET | `/api/performance` | This browser's hit rates and calibration, plus the shared learned weights |
 | POST | `/api/evaluate` | Scores every verdict whose horizon has passed |
 | GET | `/api/audit/verify` | Verifies the hash chained audit log |
 

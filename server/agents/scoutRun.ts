@@ -1,4 +1,5 @@
-import { kvSet } from "../store/db.ts";
+import { kvSet, kvGet } from "../store/db.ts";
+import { claimRun, currentOwner } from "../owner.ts";
 import { CG } from "../coingecko/endpoints.ts";
 import { getMintState } from "../solana/rpc.ts";
 import { readChart, toCandles } from "../ta/engine.ts";
@@ -30,7 +31,11 @@ export interface Screened {
 
 export interface ScoutRun { runId: string; startedAt: number; finishedAt: number | null; rules: ScoutRules; scanned: number; lists: Record<string, number>; gaps: string[]; screened: Screened[]; deepDive: string | null; summary: string }
 
-export let latestScoutRun: ScoutRun | null = null;
+const latestByOwner = new Map<string, ScoutRun>();
+/** The last Scout run of one browser. */
+export function latestScoutFor(owner: string): ScoutRun | null {
+  return latestByOwner.get(owner) ?? kvGet<ScoutRun | null>(`latestScout:${owner}`, null);
+}
 const say = (agent: "scout" | "sentinel" | "chartist", runId: string, text: string, type: "thought" | "status" = "thought", data?: unknown) => bus.emitEvent({ agent, runId, type, text, data });
 
 /** Screen one candidate: onchain + CoinGecko security, then a 1h chart read. */
@@ -84,7 +89,10 @@ export async function agenticScan(opts: { rules?: Partial<ScoutRules>; screenTop
   const runId = opts.runId ?? "scout_" + Date.now().toString(36);
   const rules: ScoutRules = { ...DEFAULT_RULES, ...(opts.rules ?? {}) };
   const run: ScoutRun = { runId, startedAt: Date.now(), finishedAt: null, rules, scanned: 0, lists: {}, gaps: [], screened: [], deepDive: null, summary: "" };
-  latestScoutRun = run;
+  const owner = currentOwner() ?? "";
+  claimRun(runId, owner || null);
+  latestByOwner.set(owner, run);
+  if (latestByOwner.size > 2000) latestByOwner.delete(latestByOwner.keys().next().value!);
   bus.emitEvent({ agent: "system", runId, type: "status", text: "agentic scan started", data: { state: "scout-start" } });
   const rep = await runAgent("scout", runId, "sweeping trending, new, top volume and hot pools", () => scout(rules));
   const cands: Candidate[] = (rep.details as any)?.candidates ?? [];
@@ -116,7 +124,7 @@ export async function agenticScan(opts: { rules?: Partial<ScoutRules>; screenTop
     : `${run.scanned} pools scanned → ${run.screened.length} screened → ${rejected} rejected → nothing strong enough for a deep-dive`;
   bus.emitEvent({ agent: "scout", runId, type: "verdict", text: run.summary, data: { kind: "scout-done", best: best?.symbol ?? null, pick: best ? { symbol: best.symbol, name: (best as any).name ?? "", image: (best as any).image ?? null, score: best.score } : null, screened: run.screened.length } });
   run.finishedAt = Date.now();
-  kvSet("latestScout", run);
+  if (owner) kvSet(`latestScout:${owner}`, run);
   audit("scout_run", runId, { scanned: run.scanned, screened: run.screened.map((s) => ({ s: s.symbol, d: s.decision, score: s.score })), best: best?.mint ?? null });
   if (best && opts.deepDive && opts.analyze) {
     run.deepDive = best.mint;

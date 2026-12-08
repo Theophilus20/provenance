@@ -39,7 +39,7 @@ First public release, built for the CoinGecko × Superteam **Long Tail: AI Agent
 
 ### Security and deployment
 
-- Missions are private to the browser that created them.
+- Every visitor's research is private: verdicts, track record, Launch Radar, Scout, missions and live agent activity are shown only to the browser that started them.
 - Personal risk limits and a personal autonomous patrol for every visitor, with a server side safety floor and a cap on active patrols.
 - Per visitor rate limits, request size caps, input validation, security headers and secret scrubbing in every response.
 - Patched transitive dependencies through `overrides`; `npm audit` reports zero vulnerabilities.

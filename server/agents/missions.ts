@@ -11,6 +11,7 @@ import { runLaunchRadar } from "./launchRadar.ts";
 import { isValidPubkey } from "../solana/rpc.ts";
 import { jsonComplete, llmState } from "../reasoning/openrouter.ts";
 import { riskCtx, type Risk } from "../config.ts";
+import { claimRun, ownerCtx, runOwner } from "../owner.ts";
 import { kvGet, kvSet } from "../store/db.ts";
 
 /**
@@ -38,17 +39,11 @@ export interface Mission {
 }
 
 const missions: Mission[] = [];
-/** mission id -> owner, kept longer than the mission list so old events stay private */
-const owners = new Map<string, string>();
 const strip = ({ owner: _o, ...m }: Mission) => m;
 /** Each browser sees only the missions it asked for. */
 export const listMissions = (owner: string) => missions.filter((m) => m.owner === owner).slice(0, 40).map(strip);
-/** Who owns the mission behind an event run id (mission run ids start with the mission id). */
-export function missionOwner(runId?: string): string | undefined {
-  if (!runId || !runId.startsWith("msn_")) return undefined;
-  const cut = runId.indexOf("_", 4);
-  return owners.get(cut > 0 ? runId.slice(0, cut) : runId);
-}
+/** Who owns the mission behind an event run id. */
+export const missionOwner = (runId?: string) => runOwner(runId);
 
 const STOP = new Set("the a an and or for to of on in is it this that with about me my please can you check research analyse analyze look into how what whats safe buy sell token coin price now right today find scan new pools pool solana sol over under than liquidity volume hours hour h compare vs versus deep dive report on at".split(" "));
 
@@ -114,15 +109,15 @@ function emit(m: Mission, text: string, state: string) {
 
 export async function createMission(text: string, owner: string, preset: Mission["plan"] = null) {
   const m: Mission = { id: "msn_" + Date.now().toString(36) + randomBytes(2).toString("hex"), text, createdAt: Date.now(), finishedAt: null, status: "planning", plan: preset, steps: [], result: null, report: null, error: null, owner };
-  owners.set(m.id, owner);
-  if (owners.size > 20000) owners.delete(owners.keys().next().value!);
+  claimRun(m.id, owner);
   missions.unshift(m);
   // each browser keeps its latest 50 missions; finished ones beyond that are dropped, oldest first
   const mine = missions.filter((x) => x.owner === owner && x.status !== "planning" && x.status !== "running");
   for (const old of mine.slice(49)) missions.splice(missions.indexOf(old), 1);
   if (missions.length > 3000) missions.pop();
   emit(m, `mission received: ${text}`, "planning");
-  void run(m);
+  // everything the mission does (research, radar, scout) belongs to whoever asked
+  void ownerCtx.run(owner, () => run(m));
   return strip(m);
 }
 
@@ -261,7 +256,7 @@ async function round(owner: string) {
   const r = p.rules;
   const summary = `Patrol Solana pools${r.minLiquidityUsd ? ` with at least $${r.minLiquidityUsd.toLocaleString()} liquidity` : ""}${r.maxAgeHours ? ` younger than ${r.maxAgeHours}h` : ""}, screen the best and research the winner`;
   const plan: Mission["plan"] = { type: "patrol", targets: [], rules: { ...r }, summary, planner: "rules" };
-  const run = () => createMission("Autonomous patrol round", owner, plan);
+  const run = () => ownerCtx.run(owner, () => createMission("Autonomous patrol round", owner, plan));
   const m = p.risk ? await riskCtx.run(p.risk, run) : await run();
   p.current = m.id;
   p.lastRun = Date.now();

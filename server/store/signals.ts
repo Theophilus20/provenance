@@ -45,13 +45,15 @@ export interface StoredSignal {
   verdict: string;
   families: Record<string, number | null>;
   payload: any;
+  /** anonymous id of the browser that asked for this research */
+  owner?: string | null;
 }
 
 export function saveSignal(s: StoredSignal) {
   db.prepare(
-    `INSERT OR REPLACE INTO signals (id, created_at, mint, pool, symbol, name, direction, score, confidence, regime, entry_price, entry_source, expected_move_pct, horizon_hours, verdict, families, payload)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-  ).run(s.id, s.createdAt, s.mint, s.pool, s.symbol, s.name, s.direction, s.score, s.confidence, s.regime, s.entryPrice, s.entrySource, s.expectedMovePct, s.horizonHours, s.verdict, JSON.stringify(s.families), JSON.stringify(s.payload));
+    `INSERT OR REPLACE INTO signals (id, created_at, mint, pool, symbol, name, direction, score, confidence, regime, entry_price, entry_source, expected_move_pct, horizon_hours, verdict, families, payload, owner)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  ).run(s.id, s.createdAt, s.mint, s.pool, s.symbol, s.name, s.direction, s.score, s.confidence, s.regime, s.entryPrice, s.entrySource, s.expectedMovePct, s.horizonHours, s.verdict, JSON.stringify(s.families), JSON.stringify(s.payload), s.owner ?? null);
   if (s.entryPrice !== null && s.pool) {
     const ins = db.prepare("INSERT OR IGNORE INTO evaluations (id, signal_id, horizon_hours, due_at, kind) VALUES (?, ?, ?, ?, 'live')");
     for (const h of HORIZONS_H) ins.run(`${s.id}_${h}h`, s.id, h, s.createdAt + h * 3.6e6);
@@ -69,8 +71,10 @@ export function getSignal(id: string) {
   return r ? rowToSignal(r) : null;
 }
 
-export function listSignals(limit = 50) {
-  const rows = db.prepare("SELECT id, created_at, mint, pool, symbol, name, direction, score, confidence, regime, entry_price, verdict, families, expected_move_pct, horizon_hours FROM signals ORDER BY created_at DESC LIMIT ?").all(limit) as any[];
+/** The verdicts one browser asked for, newest first. */
+export function listSignals(limit = 50, owner: string | null = null) {
+  if (!owner) return [];
+  const rows = db.prepare("SELECT id, created_at, mint, pool, symbol, name, direction, score, confidence, regime, entry_price, verdict, families, expected_move_pct, horizon_hours FROM signals WHERE owner = ? ORDER BY created_at DESC LIMIT ?").all(owner, limit) as any[];
   const evStmt = db.prepare("SELECT * FROM evaluations WHERE signal_id = ? ORDER BY horizon_hours");
   const evs = (id: string) => evStmt.all(id);
   return rows.map((r) => ({
@@ -88,8 +92,10 @@ export function saveEvaluation(id: string, v: { exitPrice: number; returnPct: nu
   db.prepare("UPDATE evaluations SET evaluated_at = ?, exit_price = ?, return_pct = ?, mfe_pct = ?, mae_pct = ?, outcome = ?, score = ?, source_id = ? WHERE id = ?").run(Date.now(), v.exitPrice, v.returnPct, v.mfePct, v.maePct, v.outcome, v.score, v.sourceId, id);
 }
 
-export function performance() {
-  const rows = db.prepare("SELECT e.horizon_hours h, e.outcome, e.return_pct r, e.score sc, s.direction d, s.confidence c FROM evaluations e JOIN signals s ON s.id = e.signal_id WHERE e.evaluated_at IS NOT NULL AND e.kind='live'").all() as any[];
+/** Track record of one browser's own verdicts. The learned agent weights stay shared: they hold no one's data. */
+export function performance(owner: string | null = null) {
+  const who = owner ?? "";
+  const rows = db.prepare("SELECT e.horizon_hours h, e.outcome, e.return_pct r, e.score sc, s.direction d, s.confidence c FROM evaluations e JOIN signals s ON s.id = e.signal_id WHERE e.evaluated_at IS NOT NULL AND e.kind='live' AND s.owner = ?").all(who) as any[];
   const byH: Record<string, { n: number; hits: number; partial: number; misses: number; avgRet: number; brier: number }> = {};
   for (const r of rows) {
     const k = `${r.h}h`;
@@ -112,7 +118,7 @@ export function performance() {
     return { lo, hi: Math.min(hi, 1), n: inB.length, hitRate: inB.length ? inB.filter((r) => r.outcome === "hit").length / inB.length : null };
   });
   const weights = db.prepare("SELECT family, regime, hits, misses FROM weights ORDER BY family, regime").all();
-  const totals = db.prepare("SELECT COUNT(*) n, SUM(CASE WHEN verdict='REJECTED' THEN 1 ELSE 0 END) rejected, SUM(CASE WHEN verdict='ACTIONABLE' THEN 1 ELSE 0 END) actionable FROM signals").get();
-  const pending = (db.prepare("SELECT COUNT(*) n FROM evaluations WHERE evaluated_at IS NULL AND kind='live'").get() as any).n;
+  const totals = db.prepare("SELECT COUNT(*) n, SUM(CASE WHEN verdict='REJECTED' THEN 1 ELSE 0 END) rejected, SUM(CASE WHEN verdict='ACTIONABLE' THEN 1 ELSE 0 END) actionable FROM signals WHERE owner = ?").get(who);
+  const pending = (db.prepare("SELECT COUNT(*) n FROM evaluations e JOIN signals s ON s.id = e.signal_id WHERE e.evaluated_at IS NULL AND e.kind='live' AND s.owner = ?").get(who) as any).n;
   return { byHorizon: byH, calibration: buckets, weights, totals, pending };
 }

@@ -1,4 +1,5 @@
-import { kvSet } from "../store/db.ts";
+import { kvSet, kvGet } from "../store/db.ts";
+import { claimRun, currentOwner } from "../owner.ts";
 import { analyzeHolders } from "./holders.ts";
 import { CG, flattenPool, indexIncluded, type FlatPool } from "../coingecko/endpoints.ts";
 import { getMintState, getAllHolders } from "../solana/rpc.ts";
@@ -60,7 +61,11 @@ export interface Launch {
 }
 
 export interface RadarRun { runId: string; startedAt: number; finishedAt: number | null; feeds: Record<string, number>; candidates: number; launches: Launch[]; gaps: string[]; summary: string; relaxed?: { minLiquidityUsd: number; maxAgeHours: number } }
-export let latestRadar: RadarRun | null = null;
+const latestByOwner = new Map<string, RadarRun>();
+/** The last Launch Radar run of one browser. */
+export function latestRadarFor(owner: string): RadarRun | null {
+  return latestByOwner.get(owner) ?? kvGet<RadarRun | null>(`latestRadar:${owner}`, null);
+}
 
 const SKIP = new Set([USDC_MINT, WSOL_MINT, "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB"]);
 
@@ -286,7 +291,10 @@ export async function runLaunchRadar(opts: { runId?: string; maxAgeHours?: numbe
   const analyst = PLAN_RANK[config.coingecko.plan] >= PLAN_RANK.analyst;
   const limit = opts.limit ?? (analyst ? 10 : 4);
   const run: RadarRun = { runId, startedAt: Date.now(), finishedAt: null, feeds: {}, candidates: 0, launches: [], gaps: [], summary: "" };
-  latestRadar = run;
+  const owner = currentOwner() ?? "";
+  claimRun(runId, owner || null);
+  latestByOwner.set(owner, run);
+  if (latestByOwner.size > 2000) latestByOwner.delete(latestByOwner.keys().next().value!);
   bus.emitEvent({ agent: "system", runId, type: "status", text: "launch radar started", data: { state: "radar-start" } });
   bus.emitEvent({ agent: "scout", runId, type: "status", text: "sweeping new launches on CoinGecko", data: { state: "working" } });
 
@@ -401,7 +409,7 @@ export async function runLaunchRadar(opts: { runId?: string; maxAgeHours?: numbe
   bus.emitEvent({ agent: "arbiter", runId, type: "verdict", text: run.summary, data: { kind: "radar-done", researched: run.launches.length, strong: !!best, best: pick ? { symbol: pick.symbol, name: pick.name, image: pick.image, grade: pick.grade, score: pick.score, mint: pick.mint } : null } });
   run.finishedAt = Date.now();
   // keep the last finished radar across restarts (without the heavy evidence)
-  kvSet("latestRadar", { ...run, launches: run.launches.map((l) => ({ ...l, evidence: [] })) });
+  if (owner) kvSet(`latestRadar:${owner}`, { ...run, launches: run.launches.map((l) => ({ ...l, evidence: [] })) });
   audit("launch_radar", runId, { feeds: run.feeds, launches: run.launches.map((l) => ({ s: l.symbol, g: l.grade, d: l.decision })) });
   return run;
 }

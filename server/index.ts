@@ -11,7 +11,8 @@ import { CG, flattenPool, indexIncluded } from "./coingecko/endpoints.ts";
 import { startStream, streamState } from "./coingecko/stream.ts";
 import { analyze, scanOnce, startWatch, stopWatch, watchState, listSignals, resolveTarget } from "./agents/orchestrator.ts";
 import { evaluateDue, backtest } from "./agents/auditor.ts";
-import { agenticScan, latestScoutRun } from "./agents/scoutRun.ts";
+import { agenticScan, latestScoutFor } from "./agents/scoutRun.ts";
+import { claimRun, ownerCtx, runOwner } from "./owner.ts";
 import { getSignal, performance } from "./store/signals.ts";
 import { kvGet, kvSet } from "./store/db.ts";
 import { translate, LANGUAGES, dictionary, warmCatalog } from "./i18n.ts";
@@ -22,8 +23,8 @@ import { draftSquadsSwap } from "./solana/squads.ts";
 import { getSlotInfo, getTokenBalances, getSolBalance, isValidPubkey, connection } from "./solana/rpc.ts";
 import { openLiveChart } from "./live.ts";
 import { treasuryCheck } from "./treasury.ts";
-import { createMission, listMissions, missionOwner, patrolState, setPatrol, touchPatrol, restorePatrols } from "./agents/missions.ts";
-import { runLaunchRadar, latestRadar } from "./agents/launchRadar.ts";
+import { createMission, listMissions, patrolState, setPatrol, touchPatrol, restorePatrols } from "./agents/missions.ts";
+import { runLaunchRadar, latestRadarFor } from "./agents/launchRadar.ts";
 import { TIMEFRAMES, type TF } from "./ta/engine.ts";
 import { chat } from "./reasoning/chat.ts";
 import { listModels, llmState } from "./reasoning/openrouter.ts";
@@ -45,7 +46,8 @@ app.addHook("onRequest", (req, _reply, done) => {
   // (the web app sends x-pv-client and the saved limits together on every API call)
   const id = String(req.headers["x-pv-client"] ?? "");
   if (/^[a-z0-9]{16,64}$/i.test(id)) touchPatrol(id, limits);
-  riskCtx.run(limits, done);
+  // work started by this request belongs to this browser, and only this browser will see it
+  ownerCtx.run(clientId(req), () => riskCtx.run(limits, done));
 });
 
 app.addHook("onSend", async (_req, reply, payload) => {
@@ -153,8 +155,12 @@ app.get("/api/events", async (req, reply) => {
   const { send, close } = sse(reply);
   const q = req.query as { since?: string; boot?: string; client?: string };
   const me = /^[a-z0-9]{16,64}$/i.test(q.client ?? "") ? q.client! : "";
-  // missions are private: events from someone else's mission are not sent
-  const mine = (ev: AgentEvent) => { const o = missionOwner(ev.runId ?? undefined); return !o || o === me; };
+  // every run is private: a browser only receives the live activity of research it started.
+  // Events outside any run are limited to neutral system status (data source connected and similar).
+  const mine = (ev: AgentEvent) => {
+    if (ev.runId) return !!me && runOwner(ev.runId) === me;
+    return ev.agent === "system" && (ev.type === "status" || ev.type === "tick") && (ev.data as any)?.state !== "watch";
+  };
   // event numbers restart with the server: a client from an older boot gets the full recent history
   const since = q.boot === BOOT_ID ? Number(q.since ?? 0) : 0;
   send("hello", { boot: BOOT_ID });
@@ -185,7 +191,8 @@ app.post("/api/analyze", async (req) => {
   const { query } = (req.body ?? {}) as { query?: string };
   if (typeof query !== "string" || !query.trim()) return { ok: false, error: "query required" };
   if (query.length > 200) return { ok: false, error: "That search is too long. Use a symbol, name or contract address." };
-  const runId = "run_" + Date.now().toString(36);
+  const runId = "run_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  claimRun(runId);
   void analyze(query, { runId, origin: "user" });
   return { ok: true, runId };
 });
@@ -193,7 +200,7 @@ app.get("/api/resolve", async (req) => {
   const r = await resolveTarget((req.query as any).q ?? "");
   return "error" in r ? { ok: false, error: r.error } : { ok: true, pool: r.pool, decimals: r.decimals, alternatives: r.alternatives };
 });
-app.get("/api/signals", async () => listSignals(60));
+app.get("/api/signals", async (req) => listSignals(60, clientId(req)));
 app.get("/api/signals/:id", async (req, reply) => {
   const s = getSignal((req.params as any).id);
   if (!s) return reply.code(404).send({ error: "not found" });
@@ -247,26 +254,33 @@ app.post("/api/patrol", async (req, reply) => {
 });
 
 // ── launch radar: new tokens, researched in depth ─────────────────────────
-let radarRunning: Promise<any> | null = null;
+// one Launch Radar run at a time per browser
+const radarRunning = new Map<string, Promise<any>>();
 app.post("/api/launches/run", async (req) => {
   const b = (req.body ?? {}) as { runId?: string; maxAgeHours?: number; minLiquidityUsd?: number };
-  if (b.runId !== undefined && !/^[\w-]{1,64}$/.test(String(b.runId))) b.runId = undefined;
+  // a run id already used by another browser is ignored, so nobody can tap into someone else's live activity
+  if (b.runId !== undefined && (!/^[\w-]{1,64}$/.test(String(b.runId)) || !claimRun(String(b.runId)))) b.runId = undefined;
   if (b.maxAgeHours !== undefined) b.maxAgeHours = Math.min(168, Math.max(1, Number(b.maxAgeHours) || 24));
   if (b.minLiquidityUsd !== undefined) b.minLiquidityUsd = Math.min(1e9, Math.max(0, Number(b.minLiquidityUsd) || 0));
-  if (!radarRunning) radarRunning = runLaunchRadar({ runId: b.runId, maxAgeHours: b.maxAgeHours ? Number(b.maxAgeHours) : undefined, minLiquidityUsd: b.minLiquidityUsd ? Number(b.minLiquidityUsd) : undefined }).finally(() => (radarRunning = null));
-  return radarRunning;
+  const me = clientId(req);
+  let job = radarRunning.get(me);
+  if (!job) {
+    job = runLaunchRadar({ runId: b.runId, maxAgeHours: b.maxAgeHours ? Number(b.maxAgeHours) : undefined, minLiquidityUsd: b.minLiquidityUsd ? Number(b.minLiquidityUsd) : undefined }).finally(() => radarRunning.delete(me));
+    radarRunning.set(me, job);
+  }
+  return job;
 });
-app.get("/api/launches", async () => latestRadar ?? kvGet("latestRadar", null) ?? { launches: [], feeds: {}, gaps: [] });
+app.get("/api/launches", async (req) => latestRadarFor(clientId(req)) ?? { launches: [], feeds: {}, gaps: [] });
 
 // ── agentic scout ─────────────────────────────────────────────────────────
 app.post("/api/scout/run", async (req) => {
   const { runId: rid, rules, deepDive } = (req.body ?? {}) as { runId?: string; rules?: any; deepDive?: boolean };
-  const runId = typeof rid === "string" && /^[\w-]{1,64}$/.test(rid) ? rid : undefined;
+  const runId = typeof rid === "string" && /^[\w-]{1,64}$/.test(rid) && claimRun(rid) ? rid : undefined;
   const clean: any = {};
   for (const k of ["minLiquidityUsd", "minVolume24hUsd", "maxAgeHours"]) if (rules?.[k] !== undefined && rules[k] !== "" && Number.isFinite(Number(rules[k]))) clean[k] = Number(rules[k]);
   return agenticScan({ runId, rules: clean, deepDive: Boolean(deepDive), analyze: (m) => analyze(m, { origin: "user" }) });
 });
-app.get("/api/scout/latest", async () => latestScoutRun ?? kvGet("latestScout", null) ?? { screened: [] });
+app.get("/api/scout/latest", async (req) => latestScoutFor(clientId(req)) ?? { screened: [] });
 
 // ── settings ──────────────────────────────────────────────────────────────
 // Risk limits are personal: each browser keeps its own and sends them with every request.
@@ -304,7 +318,7 @@ app.post("/api/settings", async (req, reply) => {
 });
 
 // ── self evaluation ───────────────────────────────────────────────────────
-app.get("/api/performance", async () => performance());
+app.get("/api/performance", async (req) => performance(clientId(req)));
 app.post("/api/evaluate", async () => evaluateDue());
 app.get("/api/backtest/:pool", async (req) => backtest((req.params as any).pool));
 app.get("/api/audit/verify", async () => verifyAuditChain());
